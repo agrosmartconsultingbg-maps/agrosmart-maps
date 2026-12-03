@@ -256,9 +256,18 @@ export default function AdminPage() {
     const admin = getSupabaseBrowserClient();
     if (!admin) return;
     setBusy(true); setError(""); setDone("");
-    const { error: deleteError } = await admin.functions.invoke("delete-account", { body: { user_id: userId } });
+    const { data: removed, error: deleteError } = await admin.functions.invoke("delete-account", { body: { user_id: userId } });
     setBusy(false);
-    if (deleteError) { setError(deleteError.message); return; }
+    if (deleteError) {
+      let message = deleteError.message;
+      const context = (deleteError as { context?: { json?: () => Promise<{ error?: string }> } }).context;
+      if (context?.json) {
+        const body = await context.json().catch(() => null);
+        if (body?.error) message = body.error;
+      }
+      setError((removed as { error?: string } | null)?.error || message);
+      return;
+    }
     setDone(`Профилът на ${who} е изтрит.`);
     await load();
   }
