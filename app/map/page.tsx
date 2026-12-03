@@ -55,10 +55,13 @@ export default function MapPage() {
     return acc;
   }, {});
 
-  async function loadFields(season = year) {
+  async function loadFields(farmId = clientId, season = year) {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const { data, error: loadError } = await supabase.rpc("my_fields_geojson", { p_season: season || null });
+    const { data, error: loadError } = await supabase.rpc("my_fields_geojson", {
+      p_client_id: farmId || null,
+      p_season: season || null,
+    });
     let geojson = data as GeoJSON.FeatureCollection | null;
     if (loadError || !geojson) {
       const cached = readCache<GeoJSON.FeatureCollection>("my-fields");
@@ -108,14 +111,18 @@ export default function MapPage() {
       }
       const { data: clients } = await supabase.rpc("my_clients");
       const first = ((clients ?? []) as { id: string }[])[0];
+      let farmId = "";
+      let season = "";
       if (first) {
-        setClientId(first.id);
-        const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: first.id });
+        farmId = first.id;
+        setClientId(farmId);
+        const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: farmId });
         const list = ((seasons ?? []) as { season: string }[]).map((item) => item.season).sort();
         setExtraYears(list);
-        if (!year && list.at(-1)) { setYear(list.at(-1)!); await loadFields(list.at(-1)!); }
+        season = list.at(-1) ?? "";
+        if (season) setYear(season);
       }
-      await loadFields();
+      await loadFields(farmId, season);
       await loadActivity();
       setReady(true);
     });
@@ -130,7 +137,7 @@ export default function MapPage() {
     if (saveError) { setError(saveError.message); return; }
     setExtraYears((current) => [...new Set([...current, name])]);
     setYear(name);
-    await loadFields(name);
+    await loadFields(clientId, name);
   }
 
   async function signOut() {
@@ -148,7 +155,7 @@ export default function MapPage() {
     const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: clientId });
     const next = ((seasons ?? []) as { season: string }[]).map((item) => item.season).sort().at(-1) ?? "";
     setYear(next);
-    await loadFields(next);
+    await loadFields(clientId, next);
   }
 
   async function exportYear() {
@@ -199,7 +206,7 @@ export default function MapPage() {
             years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()}
             onQuery={setQuery}
             onCrop={setCrop}
-            onYear={(value) => { setYear(value); void loadFields(value); }}
+            onYear={(value) => { setYear(value); void loadFields(clientId, value); }}
             onNewYear={() => void createYear()}
             onDeleteYear={() => void deleteYear()}
             onExportYear={() => void exportYear()}
