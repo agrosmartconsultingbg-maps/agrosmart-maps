@@ -6,6 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { ZipUpload } from "@/components/zip-upload";
+import { downloadReport } from "@/lib/report";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -46,6 +47,7 @@ export default function AdminPage() {
   const [label, setLabel] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -56,6 +58,9 @@ export default function AdminPage() {
   const selected = clients.find((client) => client.id === selectedId);
   const people = accounts.filter((account) => account.client_id === selectedId);
   const farmActivity = activity.filter((item) => !selectedId || item.client_id === selectedId);
+  const matches = (fields?.geojson.features ?? [])
+    .filter((feature) => String(feature.properties?.block_name ?? "").toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 8);
   const groups = farmActivity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
     acc[key] = acc[key] ?? [];
@@ -123,6 +128,38 @@ export default function AdminPage() {
     await load();
   }
 
+  async function renameFarm() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !selected) return;
+    const name = prompt("Ново име", selected.name);
+    if (!name) return;
+    const nextVillage = prompt("Село", selected.village ?? "") ?? "";
+    const { error: saveError } = await supabase.rpc("update_client", { p_id: selected.id, p_name: name, p_village: nextVillage });
+    if (saveError) { setError(saveError.message); return; }
+    setDone("Стопанството е преименувано.");
+    await load();
+  }
+
+  async function removeFarm() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !selected) return;
+    if (!confirm(`Да изтрия ${selected.name}? Нивите и записите ще се изтрият.`)) return;
+    const { error: saveError } = await supabase.rpc("delete_client", { p_id: selected.id });
+    if (saveError) { setError(saveError.message); return; }
+    setSelectedId("");
+    setFields(null);
+    setDone("Стопанството е изтрито.");
+    await load();
+  }
+
+  async function exportReport() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !selected) return;
+    const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: selected.id });
+    if (reportError) { setError(reportError.message); return; }
+    downloadReport(`${selected.name}.csv`, (data ?? []) as Record<string, string | number | null>[]);
+  }
+
   async function addAccount(event: FormEvent) {
     event.preventDefault();
     const admin = getSupabaseBrowserClient();
@@ -162,11 +199,11 @@ export default function AdminPage() {
 
   return (
     <main className="min-h-screen">
-      <header className="flex items-center justify-between border-b border-black/10 px-6 py-4">
+      <header className="flex items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
         <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
       </header>
-      <section className="grid gap-6 p-6 lg:grid-cols-[22rem_1fr]">
+      <section className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[22rem_1fr]">
         <div className="space-y-4">
           <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={createClient}>
             <h2 className="text-sm">Ново стопанство</h2>
@@ -179,14 +216,20 @@ export default function AdminPage() {
               {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
             </select>
           </label>
+          <div className="flex flex-wrap gap-3 text-sm">
+            <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
+            <button className="underline" type="button" onClick={() => void exportReport()}>Отчет</button>
+            <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
+          </div>
           <ZipUpload onLoaded={async (result) => {
+            if (!confirm("Новият файл обновява нивите със същото име. Ниви, които ги няма в файла, се трият заедно с историята. Продължи?")) return;
             setFields(result);
             const supabase = getSupabaseBrowserClient();
             if (!supabase || !selectedId) return;
-            const { error: saveError, data } = await supabase.rpc("import_fields", { p_client_id: selectedId, p_features: result.geojson.features });
+            const { error: saveError, data } = await supabase.rpc("import_fields", { p_client_id: selectedId, p_features: result.geojson.features, p_replace: true });
             if (saveError) { setError(saveError.message); return; }
             setError("");
-            setDone(`Качени ${data} ниви за ${selected?.name ?? "стопанството"}.`);
+            setDone(`Обновени ${data} ниви за ${selected?.name ?? "стопанството"}.`);
             await loadFields(selectedId);
           }} />
           <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={addAccount}>
@@ -223,8 +266,25 @@ export default function AdminPage() {
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
         </div>
         <div className="space-y-4">
+          <div className="relative">
+            <input className="w-full rounded border border-black/10 bg-white px-3 py-2 text-sm" placeholder="Търси блок" value={query} onChange={(e) => setQuery(e.target.value)} />
+            {query && matches.length > 0 ? (
+              <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">
+                {matches.map((feature) => {
+                  const id = String(feature.properties?.field_id ?? feature.id ?? "");
+                  return (
+                    <li key={id}>
+                      <button className="w-full px-3 py-2 text-left hover:bg-black/5" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setQuery(""); }}>
+                        {String(feature.properties?.block_name)} · {String(feature.properties?.area_dka ?? "")} дка
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
           <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
-            <FieldMap data={fields?.geojson ?? null} onSelect={setSelectedBlock} />
+            <FieldMap data={fields?.geojson ?? null} highlightId={selectedBlock?.id} onSelect={setSelectedBlock} />
             {selectedBlock ? (
               <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} onClose={() => setSelectedBlock(null)} onSaved={() => void load()} />
             ) : (
