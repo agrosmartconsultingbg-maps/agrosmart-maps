@@ -5,17 +5,45 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
 
-const OPERATIONS = [
-  "Почвообработка",
-  "Сеитба",
-  "Торене",
-  "Пръскане – хербицид",
-  "Пръскане – фунгицид",
-  "Пръскане – инсектицид",
-  "Поливане",
-  "Жътва",
-  "Друго",
+const MENU = [
+  { name: "Почвообработка", items: ["Оран", "Дискуване", "Култивиране", "Фрезоване", "Чизелуване", "Валиране", "Брануване", "Заравняване", "Окопаване"] },
+  { name: "Торене", items: ["Предсеитбено", "Основно торене", "Подхранване", "Коригиращо торене", "Оборска тор", "Варуване"] },
+  { name: "Пръскане", items: ["Хербицид", "Фунгицид", "Инсектицид", "Листна тор", "Растежен регулатор", "Десикант", "Третиране на семе", "Друг вид"] },
+  { name: "Други", items: ["Сеитба", "Подсяване", "Поливане", "Косене", "Жътва", "Прибиране", "Друго"] },
 ];
+
+function splitOperation(value?: string) {
+  const text = value ?? "";
+  const group = MENU.find((item) => text.startsWith(item.name));
+  if (!group) return { group: MENU[0].name, item: MENU[0].items[0] };
+  const item = group.items.find((name) => text.includes(name)) ?? group.items[0];
+  return { group: group.name, item };
+}
+
+function OperationPick({ value }: { value?: string }) {
+  const start = splitOperation(value);
+  const [group, setGroup] = useState(start.group);
+  const [item, setItem] = useState(start.item);
+  const current = MENU.find((entry) => entry.name === group) ?? MENU[0];
+
+  function chooseGroup(next: string) {
+    const found = MENU.find((entry) => entry.name === next) ?? MENU[0];
+    setGroup(found.name);
+    setItem(found.items[0]);
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <select className="rounded border border-black/10 px-2 py-1 text-sm" value={group} onChange={(event) => chooseGroup(event.target.value)}>
+        {MENU.map((entry, index) => <option key={entry.name} value={entry.name}>{index + 1}. {entry.name}</option>)}
+      </select>
+      <select className="rounded border border-black/10 px-2 py-1 text-sm" value={item} onChange={(event) => setItem(event.target.value)}>
+        {current.items.map((name) => <option key={name}>{name}</option>)}
+      </select>
+      <input type="hidden" name="operation" value={`${group} · ${item}`} />
+    </div>
+  );
+}
 
 type Treatment = {
   id: string;
@@ -432,9 +460,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
     return (
       <>
         <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
-        <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="operation" defaultValue={item?.operation_type ?? OPERATIONS[0]} required>
-          {OPERATIONS.map((itemName) => <option key={itemName}>{itemName}</option>)}
-        </select>
+        <OperationPick value={item?.operation_type} />
         <div className="grid grid-cols-2 gap-2">
           <input className="rounded border border-black/10 px-2 py-1 text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item?.product ?? ""} />
           <input className="rounded border border-black/10 px-2 py-1 text-sm" name="norm" placeholder="Доза" defaultValue={item?.norm ?? ""} />
