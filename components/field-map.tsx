@@ -149,15 +149,38 @@ function toPolygon(points: Point[]) {
   return { type: "Polygon", coordinates: [ring] };
 }
 
+function toGeometry(parts: Point[][]) {
+  const rings = parts.filter((part) => part.length >= 3).map((part) => {
+    const ring = part.map((point) => [point.lng, point.lat]);
+    ring.push(ring[0]);
+    return [ring];
+  });
+  if (rings.length <= 1) return { type: "Polygon", coordinates: rings[0] ?? [[]] };
+  return { type: "MultiPolygon", coordinates: rings };
+}
+
+function cornerHandles(points: Point[]) {
+  if (points.length <= 12) return points.map((_, index) => index);
+  const handles: number[] = [];
+  points.forEach((point, index) => {
+    const prev = points[(index - 1 + points.length) % points.length];
+    const next = points[(index + 1) % points.length];
+    if (turn(prev, point, next) > 0.25) handles.push(index);
+  });
+  return handles.length > 0 ? handles : points.map((_, index) => index);
+}
+
 export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LeafletGeoJSON | null>(null);
   const draftLine = useRef<LeafletPolyline | null>(null);
   const draftPoly = useRef<LeafletPolygon | null>(null);
+  const partPolys = useRef<LeafletPolygon[]>([]);
   const handles = useRef<LeafletMarker[]>([]);
   const modeRef = useRef<Mode>("view");
   const pointsRef = useRef<Point[]>([]);
+  const partsRef = useRef<Point[][]>([]);
   const historyRef = useRef<Point[][]>([]);
   const lastGeom = useRef<{ id: string; points: Point[] } | null>(null);
   const poiLayer = useRef<{ remove: () => void }[]>([]);
@@ -184,9 +207,11 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   function clearDraft() {
     draftLine.current?.remove();
     draftPoly.current?.remove();
+    partPolys.current.forEach((poly) => poly.remove());
     handles.current.forEach((marker) => marker.remove());
     draftLine.current = null;
     draftPoly.current = null;
+    partPolys.current = [];
     handles.current = [];
   }
 
@@ -388,18 +413,50 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     setMode("draw");
   }
 
+  async function paintParts() {
+    if (!map.current) return;
+    const L = await import("leaflet");
+    clearDraft();
+    const parts = partsRef.current;
+    pointsRef.current = parts.flat();
+    setPointCount(pointsRef.current.length);
+    partPolys.current = parts.filter((part) => part.length >= 3).map((part) => L.polygon(part, { color: "#8a1c1c", weight: 2, fillOpacity: 0.12 }).addTo(map.current!));
+    draftPoly.current = partPolys.current[0] ?? null;
+    const icon = L.divIcon({
+      className: "",
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+      html: '<div style="width:14px;height:14px;border:2px solid #8a1c1c;border-radius:50%;background:#fff"></div>',
+    });
+    handles.current = [];
+    parts.forEach((part, partIndex) => {
+      cornerHandles(part).forEach((index) => {
+        const marker = L.marker(part[index], { icon, draggable: true });
+        marker.addTo(map.current!);
+        marker.on("dragstart", remember);
+        marker.on("drag", () => {
+          const moved = marker.getLatLng();
+          partsRef.current[partIndex][index] = { lat: moved.lat, lng: moved.lng };
+          pointsRef.current = partsRef.current.flat();
+          partPolys.current[partIndex]?.setLatLngs(partsRef.current[partIndex]);
+        });
+        handles.current.push(marker);
+      });
+    });
+  }
+
   function startEdit() {
     const feature = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
     if (!feature) return;
-    const rings = allRings(feature).map((ring) => withMidpoints(simplify(ring)));
-    const next = rings.flat();
+    const rings = allRings(feature);
+    partsRef.current = rings.map((ring) => ring.map((point) => ({ ...point })));
     setChoices([]);
     setOverlaps([]);
-    setNote(rings.length > 1 ? `Блокът е от ${rings.length} парчета. На дългите ръбове сложих точка.` : "Мърдай точките. Кликни ръба, за да добавиш точка.");
+    setNote(rings.length > 1 ? `Точната граница от файла. Блокът е от ${rings.length} парчета.` : "Точната граница от файла. Мърдай ъглите.");
     historyRef.current = [];
     setCanUndo(false);
     setMode("edit");
-    void paintDraft(next, true);
+    void paintParts();
   }
 
   function startPoi() {
@@ -447,7 +504,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     const previous = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
     if (previous) { lastGeom.current = { id: highlightId, points: outerRing(previous) }; setCanRestore(true); }
     if (!online()) {
-      queueJob({ fn: "update_field_geom", args: { p_field_id: highlightId, p_geojson: toPolygon(current) } });
+      queueJob({ fn: "update_field_geom", args: { p_field_id: highlightId, p_geojson: toGeometry(partsRef.current.length ? partsRef.current : [current]) } });
       setBusy(false);
       cancel();
       setNote("Офлайн. Промяната чака връзка.");
@@ -455,7 +512,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     }
     const { data: area, error } = await supabase.rpc("update_field_geom", {
       p_field_id: highlightId,
-      p_geojson: toPolygon(current),
+      p_geojson: toGeometry(partsRef.current.length ? partsRef.current : [current]),
     });
     setBusy(false);
     if (error) { setNote(error.message); return; }
