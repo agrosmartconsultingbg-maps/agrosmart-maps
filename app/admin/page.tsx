@@ -110,7 +110,7 @@ export default function AdminPage() {
     const list = ((seasons ?? []) as { season: string }[]).map((item) => item.season).sort();
     setExtraYears(list);
     if (!season && list.at(-1)) season = list.at(-1)!;
-    if (!year && list.at(-1)) setYear(list.at(-1)!);
+    if (season && season !== year) setYear(season);
     const { data, error: loadError } = await supabase.rpc("my_fields_geojson", { p_client_id: id, p_season: season || null });
     let collection = data as GeoJSON.FeatureCollection | null;
     if (loadError || !collection) {
@@ -149,7 +149,7 @@ export default function AdminPage() {
   }, [router]);
 
   useEffect(() => {
-    if (ready && selectedId) void loadFields(selectedId);
+    if (ready && selectedId) void loadFields(selectedId, "");
   }, [ready, selectedId]);
 
   async function createClient(event: FormEvent) {

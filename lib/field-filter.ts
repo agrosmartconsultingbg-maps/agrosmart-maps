@@ -7,7 +7,7 @@ export function filterFields(collection: GeoJSON.FeatureCollection | null, query
     const needle = query.trim().toLowerCase();
     const blockOk = !needle || name.includes(needle) || local.includes(needle);
     const cropOk = !crop || fieldCrop === crop;
-    const yearOk = !year || season === year;
+    const yearOk = !year || !season || season === year;
     return blockOk && cropOk && yearOk;
   });
   return { type: "FeatureCollection", features };
