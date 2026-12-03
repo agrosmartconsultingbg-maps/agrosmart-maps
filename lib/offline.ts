@@ -33,3 +33,40 @@ export function writeQueue(jobs: OfflineJob[]) {
 export function online() {
   return typeof navigator === "undefined" || navigator.onLine;
 }
+
+function filesDb() {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open("agrosmart-files", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("files");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function saveBlob(key: string, blob: Blob) {
+  try {
+    const db = await filesDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("files", "readwrite");
+      tx.objectStore("files").put(blob, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch { /* пълна памет */ }
+}
+
+export async function readBlob(key: string) {
+  try {
+    const db = await filesDb();
+    const blob = await new Promise<Blob | null>((resolve, reject) => {
+      const request = db.transaction("files", "readonly").objectStore("files").get(key);
+      request.onsuccess = () => resolve((request.result as Blob) ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return blob;
+  } catch {
+    return null;
+  }
+}

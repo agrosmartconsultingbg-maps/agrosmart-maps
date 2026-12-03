@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { historyKey, keepSigned, urlsFor } from "@/lib/field-cache";
+import { readCache, saveCache } from "@/lib/offline";
 
 const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
 
@@ -175,12 +177,10 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     if (!fieldId) return;
+    const key = historyKey(fieldId, season || "");
     const { data, error: loadError } = await supabase.rpc("field_history", { p_field_id: fieldId, p_season: season || null });
-    if (loadError) {
-      setError(loadError.message);
-      return;
-    }
-    const history = data as {
+    const fresh = !loadError && data;
+    const history = (fresh ? data : readCache<typeof data>(key)) as {
       treatments: Treatment[];
       visits: Visit[];
       soils: Soil[];
@@ -192,7 +192,12 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
       local_name: string | null;
       color: string | null;
       client_id: string;
-    };
+    } | null;
+    if (!history) {
+      setError(loadError?.message ?? "Няма връзка");
+      return;
+    }
+    if (fresh) saveCache(key, history);
     setTreatments(history.treatments ?? []);
     setVisits(history.visits ?? []);
     setSoils(history.soils ?? []);
@@ -205,28 +210,26 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     setColor(history.color || "#c4a35a");
     setClientId(history.client_id ?? "");
     const paths = (history.visits ?? []).flatMap((visit) => visit.photos ?? []);
-    if (paths.length > 0) {
+    const freshPhotos: Record<string, string> = {};
+    if (fresh && paths.length > 0) {
       const signed = await supabase.storage.from("visit-photos").createSignedUrls(paths, 3600);
-      const next: Record<string, string> = {};
       signed.data?.forEach((item) => {
-        if (item.path && item.signedUrl) next[item.path] = item.signedUrl;
+        if (item.path && item.signedUrl) freshPhotos[item.path] = item.signedUrl;
       });
-      setPhotos(next);
-    } else {
-      setPhotos({});
+      void keepSigned("visit-photos", signed.data ?? []);
     }
+    setPhotos(await urlsFor("visit-photos", paths, freshPhotos));
     const pdfs = (history.soils ?? []).map((item) => item.pdf_path).filter(Boolean) as string[];
-    if (pdfs.length > 0) {
+    const freshDocs: Record<string, string> = {};
+    if (fresh && pdfs.length > 0) {
       const signed = await supabase.storage.from("soil-docs").createSignedUrls(pdfs, 3600);
-      const next: Record<string, string> = {};
       signed.data?.forEach((item) => {
-        if (item.path && item.signedUrl) next[item.path] = item.signedUrl;
+        if (item.path && item.signedUrl) freshDocs[item.path] = item.signedUrl;
       });
-      setDocs(next);
-    } else {
-      setDocs({});
+      void keepSigned("soil-docs", signed.data ?? []);
     }
-    setError("");
+    setDocs(await urlsFor("soil-docs", pdfs, freshDocs));
+    setError(fresh ? "" : "Офлайн. Показвам запазените записи.");
   }
 
   useEffect(() => {
@@ -465,6 +468,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   }
 
   function treatmentForm(item?: Treatment) {
+    const more = Boolean(item?.bbch || item?.wind || item?.temp_c || item?.humidity || item?.yield_kg || item?.phi_days || item?.water_mm);
     return (
       <>
         <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
@@ -472,19 +476,24 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         <div className="grid grid-cols-2 gap-2">
           <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item?.product ?? ""} />
           <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="norm" placeholder="Доза" defaultValue={item?.norm ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="bbch" placeholder="Фаза BBCH" defaultValue={item?.bbch ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="area" placeholder="Площ дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="season" placeholder="Сезон" defaultValue={item?.season ?? cropSeason} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="yield" placeholder="Добив кг/дка" defaultValue={item?.yield_kg ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="phi" placeholder="Карантина дни" defaultValue={item?.phi_days ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="water" placeholder="Поливане мм" defaultValue={item?.water_mm ?? ""} />
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="wind" placeholder="Вятър" defaultValue={item?.wind ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="temp" placeholder="°C" defaultValue={item?.temp_c ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="humidity" placeholder="Влажност %" defaultValue={item?.humidity ?? ""} />
         </div>
         <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="notes" placeholder="Бележка" defaultValue={item?.notes ?? ""} rows={2} />
+        <details className="rounded border border-black/10 px-2" {...(more ? { open: true } : {})}>
+          <summary className="cursor-pointer py-2 text-sm">Още — фаза, време, добив</summary>
+          <div className="grid grid-cols-2 gap-2 pb-2">
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="bbch" placeholder="Фаза BBCH" defaultValue={item?.bbch ?? ""} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="area" placeholder="Площ дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="season" placeholder="Сезон" defaultValue={item?.season ?? cropSeason} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="yield" placeholder="Добив кг/дка" defaultValue={item?.yield_kg ?? ""} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="phi" placeholder="Карантина дни" defaultValue={item?.phi_days ?? ""} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="water" placeholder="Поливане мм" defaultValue={item?.water_mm ?? ""} />
+          </div>
+          <div className="grid grid-cols-3 gap-2 pb-2">
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="wind" placeholder="Вятър" defaultValue={item?.wind ?? ""} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="temp" placeholder="°C" defaultValue={item?.temp_c ?? ""} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="humidity" placeholder="Влажност %" defaultValue={item?.humidity ?? ""} />
+          </div>
+        </details>
       </>
     );
   }

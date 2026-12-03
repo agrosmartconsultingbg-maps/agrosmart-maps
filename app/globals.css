@@ -27,6 +27,11 @@ body {
   padding-top: env(safe-area-inset-top);
 }
 
+.mobile-bar-crops {
+  height: calc(4.75rem + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+}
+
 .mobile-map {
-  top: calc(3rem + env(safe-area-inset-top));
+  top: var(--mobile-top, calc(3rem + env(safe-area-inset-top)));
 }

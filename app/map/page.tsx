@@ -11,6 +11,7 @@ import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
 import { readCache, saveCache } from "@/lib/offline";
+import { warmHistories } from "@/lib/field-cache";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -74,6 +75,8 @@ export default function MapPage() {
       setError("Офлайн. Показвам запазените ниви.");
     } else {
       saveCache("my-fields", geojson);
+      const ids = geojson.features.map((feature) => String(feature.properties?.field_id ?? "")).filter(Boolean);
+      void warmHistories(ids, season);
       setError("");
     }
     setFields({
@@ -93,8 +96,14 @@ export default function MapPage() {
   async function loadActivity() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const { data } = await supabase.rpc("recent_activity");
-    setActivity((data ?? []) as ActivityRow[]);
+    const { data, error: activityError } = await supabase.rpc("recent_activity");
+    if (activityError || !data) {
+      const cached = readCache<ActivityRow[]>("activity");
+      if (cached) setActivity(cached);
+      return;
+    }
+    saveCache("activity", data);
+    setActivity(data as ActivityRow[]);
   }
 
   useEffect(() => {
@@ -192,13 +201,18 @@ export default function MapPage() {
 
   if (!ready) return <main className="p-6 text-sm">Зареждам...</main>;
 
+  const showCrops = filtered.features.length > 0;
+
   return (
-    <main className="min-h-screen">
+    <main className="min-h-screen" style={{ "--mobile-top": showCrops ? "calc(4.75rem + env(safe-area-inset-top))" : "calc(3rem + env(safe-area-inset-top))" } as React.CSSProperties}>
       <OfflineBanner />
-      <header className="mobile-bar fixed inset-x-0 top-0 z-[600] flex items-center bg-[#e8b923] px-2 text-white lg:hidden">
-        <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
-        <h1 className="flex-1 text-center text-lg">Карта</h1>
-        <button className="px-2 text-sm" type="button" onClick={() => void signOut()}>Изход</button>
+      <header className={`${showCrops ? "mobile-bar-crops" : "mobile-bar"} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
+        <div className="flex h-12 w-full items-center px-2">
+          <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
+          <h1 className="flex-1 text-center text-lg">Карта</h1>
+          <button className="px-2 text-sm" type="button" onClick={() => void signOut()}>Изход</button>
+        </div>
+        {showCrops ? <div className="bg-[#f4f0e8] text-[#1c1916]"><CropBar scroll data={filtered} /></div> : null}
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selected ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={(field) => { setSelected(field); setSheetOpen(false); }} onChanged={() => void loadFields()} /> : null}
