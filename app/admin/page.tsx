@@ -261,71 +261,16 @@ export default function AdminPage() {
       <OfflineBanner />
       <header className="flex items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
-        <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
+        <div className="flex items-center gap-3">
+          <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
+            {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+          </select>
+          <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
+        </div>
       </header>
       <CropBar data={filtered} />
-      <section className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[22rem_1fr]">
-        <div className="space-y-4">
-          <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={createClient}>
-            <h2 className="text-sm">Ново стопанство</h2>
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Име" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
-            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
-          </form>
-          <label className="block text-sm">Стопанство
-            <select className="mt-1 w-full rounded border border-black/10 bg-white px-3 py-2" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
-              {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-            </select>
-          </label>
-          <div className="flex flex-wrap gap-3 text-sm">
-            <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
-            <button className="underline" type="button" onClick={() => void exportReport()}>Отчет</button>
-            <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
-          </div>
-          <ZipUpload onLoaded={async (result) => {
-            if (!confirm("Новият файл обновява нивите със същото име. Ниви, които ги няма в файла, се трият заедно с историята. Продължи?")) return;
-            setFields(result);
-            const supabase = getSupabaseBrowserClient();
-            if (!supabase || !selectedId) return;
-            const { error: saveError, data } = await supabase.rpc("import_fields", { p_client_id: selectedId, p_features: result.geojson.features, p_replace: true });
-            if (saveError) { setError(saveError.message); return; }
-            setError("");
-            setDone(`Обновени ${data} ниви за ${selected?.name ?? "стопанството"}.`);
-            await loadFields(selectedId);
-          }} />
-          <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={addAccount}>
-            <h2 className="text-sm">Профил за {selected?.name ?? "стопанството"}</h2>
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Кой е" value={label} onChange={(e) => setLabel(e.target.value)} />
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" type="email" placeholder="Имейл" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" type="text" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
-            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy || !selectedId}>Дай достъп</button>
-          </form>
-          {people.length > 0 ? (
-            <div className="space-y-3 rounded-lg border border-black/10 bg-white/70 p-3">
-              <h2 className="text-sm">Профили</h2>
-              {people.map((person) => {
-                const who = person.label || person.email || "профил";
-                return (
-                  <div key={person.user_id} className="space-y-2 border-t border-black/5 pt-2 first:border-0 first:pt-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 text-sm">
-                        <div className="font-medium">{person.label || "Без име"}</div>
-                        <div className="truncate text-xs text-black/60">{person.email}</div>
-                      </div>
-                      <button className="text-xs text-red-700 underline" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
-                    </div>
-                    <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("password"); void changePassword(person.user_id, String(input ?? "")); event.currentTarget.reset(); }}>
-                      <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm" name="password" placeholder="Нова парола" required minLength={6} />
-                      <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Смени</button>
-                    </form>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-          {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
-          {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        </div>
+      <section className="space-y-4 p-4 sm:p-6">
+        {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <div className="space-y-4">
           <div className="relative">
             <FieldFilters
@@ -387,6 +332,63 @@ export default function AdminPage() {
             ))}
           </div>
         </div>
+        </div>
+        <div className="grid gap-4 border-t border-black/10 pt-4 lg:grid-cols-3">
+<form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={createClient}>
+            <h2 className="text-sm">Ново стопанство</h2>
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Име" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
+            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
+          </form>
+          <div className="flex flex-wrap gap-3 text-sm">
+            <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
+            <button className="underline" type="button" onClick={() => void exportReport()}>Отчет</button>
+            <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
+          </div>
+          <ZipUpload onLoaded={async (result) => {
+            if (!confirm("Новият файл обновява нивите със същото име. Ниви, които ги няма в файла, се трият заедно с историята. Продължи?")) return;
+            setFields(result);
+            const supabase = getSupabaseBrowserClient();
+            if (!supabase || !selectedId) return;
+            const { error: saveError, data } = await supabase.rpc("import_fields", { p_client_id: selectedId, p_features: result.geojson.features, p_replace: true });
+            if (saveError) { setError(saveError.message); return; }
+            setError("");
+            setDone(`Обновени ${data} ниви за ${selected?.name ?? "стопанството"}.`);
+            await loadFields(selectedId);
+          }} />
+          <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={addAccount}>
+            <h2 className="text-sm">Профил за {selected?.name ?? "стопанството"}</h2>
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Кой е" value={label} onChange={(e) => setLabel(e.target.value)} />
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" type="email" placeholder="Имейл" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" type="text" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy || !selectedId}>Дай достъп</button>
+          </form>
+          {people.length > 0 ? (
+            <div className="space-y-3 rounded-lg border border-black/10 bg-white/70 p-3">
+              <h2 className="text-sm">Профили</h2>
+              {people.map((person) => {
+                const who = person.label || person.email || "профил";
+                return (
+                  <div key={person.user_id} className="space-y-2 border-t border-black/5 pt-2 first:border-0 first:pt-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 text-sm">
+                        <div className="font-medium">{person.label || "Без име"}</div>
+                        <div className="truncate text-xs text-black/60">{person.email}</div>
+                      </div>
+                      <button className="text-xs text-red-700 underline" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
+                    </div>
+                    <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("password"); void changePassword(person.user_id, String(input ?? "")); event.currentTarget.reset(); }}>
+                      <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm" name="password" placeholder="Нова парола" required minLength={6} />
+                      <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Смени</button>
+                    </form>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
+          {error ? <p className="text-sm text-red-700">{error}</p> : null}
+
         </div>
       </section>
     </main>
