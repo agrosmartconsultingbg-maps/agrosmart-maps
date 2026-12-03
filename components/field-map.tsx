@@ -74,10 +74,32 @@ function outerRing(feature: GeoJSON.Feature): Point[] {
   return points;
 }
 
-function simplify(points: Point[], max = 40) {
+function simplify(points: Point[], max = 80) {
   if (points.length <= max) return points;
   const step = Math.ceil(points.length / max);
-  return points.filter((_, index) => index % step === 0);
+  const kept = points.filter((_, index) => index % step === 0);
+  // keep the last point so the closing corner is not lost
+  const last = points[points.length - 1];
+  if (kept[kept.length - 1] !== last) kept.push(last);
+  return kept;
+}
+
+function nearestEdge(points: Point[], at: Point) {
+  let best = 0;
+  let bestDist = Infinity;
+  for (let index = 0; index < points.length; index += 1) {
+    const a = points[index];
+    const b = points[(index + 1) % points.length];
+    const dx = b.lng - a.lng;
+    const dy = b.lat - a.lat;
+    const len = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((at.lng - a.lng) * dx + (at.lat - a.lat) * dy) / len));
+    const px = a.lng + t * dx;
+    const py = a.lat + t * dy;
+    const dist = (at.lng - px) ** 2 + (at.lat - py) ** 2;
+    if (dist < bestDist) { bestDist = dist; best = index; }
+  }
+  return best;
 }
 
 function toPolygon(points: Point[]) {
@@ -135,7 +157,16 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     setPointCount(next.length);
     if (next.length === 0) return;
     if (closed && next.length >= 3) {
-      draftPoly.current = L.polygon(next, { color: "#8a1c1c", weight: 2, fillOpacity: 0.2 }).addTo(map.current);
+      draftPoly.current = L.polygon(next, { color: "#8a1c1c", weight: 2, fillOpacity: 0.15 }).addTo(map.current);
+      draftPoly.current.on("click", (event) => {
+        const at = { lat: event.latlng.lat, lng: event.latlng.lng };
+        const edge = nearestEdge(pointsRef.current, at);
+        const inserted = [...pointsRef.current];
+        inserted.splice(edge + 1, 0, at);
+        historyRef.current.push(pointsRef.current.map((point) => ({ ...point })));
+        setCanUndo(true);
+        void paintDraft(inserted, true);
+      });
     } else {
       draftLine.current = L.polyline(next, { color: "#8a1c1c", weight: 2 }).addTo(map.current);
     }
@@ -323,7 +354,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     const next = simplify(ring);
     setChoices([]);
     setOverlaps([]);
-    setNote(ring.length > next.length ? `Опростих от ${ring.length} на ${next.length} точки, за да се местят.` : "Мърдай точките.");
+    setNote(ring.length > next.length ? `Оставих ${next.length} точки. Кликни ръба, за да добавиш още.` : "Мърдай точките. Кликни ръба, за да добавиш точка.");
     historyRef.current = [];
     setCanUndo(false);
     setMode("edit");
