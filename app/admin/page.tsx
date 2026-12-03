@@ -289,18 +289,18 @@ export default function AdminPage() {
   return (
     <main className="min-h-screen">
       <OfflineBanner />
-      <header className="safe-top fixed inset-x-0 top-0 z-[600] flex h-12 items-center bg-[#e8b923] px-2 text-white lg:hidden">
+      <header className="mobile-bar fixed inset-x-0 top-0 z-[600] flex items-center bg-[#e8b923] px-2 text-white lg:hidden">
         <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
         <h1 className="flex-1 truncate text-center text-lg">{selected?.name ?? "Карта"}</h1>
         <button className="px-2 text-sm" type="button" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
       </header>
-      <div className="fixed inset-x-0 bottom-0 top-12 lg:hidden" style={{ "--sheet": selectedBlock ? "7.5rem" : "0px" } as React.CSSProperties}>
+      <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selectedBlock ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={(field) => { setSelectedBlock(field); setSheetOpen(false); }} onChanged={() => void loadFields(selectedId)} /> : null}
         {selectedBlock ? (
           <div className={`safe-bottom absolute inset-x-0 bottom-0 z-[550] overflow-hidden rounded-t-2xl bg-white shadow-2xl ${sheetOpen ? "h-[72%]" : "h-28"}`}>
             <button className="flex w-full flex-col items-center px-3 py-2" type="button" onClick={() => setSheetOpen((value) => !value)}>
               <span className="h-1 w-10 rounded bg-black/20" />
-              <span className="mt-1 w-full truncate text-center text-sm">{selectedBlock.name} · {selectedBlock.areaDka ?? "?"} дка</span>
+              <span className="mt-1 w-full truncate text-center text-sm">{String(filtered.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === selectedBlock.id)?.properties?.local_name || selectedBlock.name)} · {selectedBlock.areaDka ?? "?"} дка</span>
               <span className="text-xs text-black/40">{sheetOpen ? "Свий" : "Отвори обработките"}</span>
             </button>
             {sheetOpen ? (
@@ -313,7 +313,7 @@ export default function AdminPage() {
       </div>
       {menu ? (
         <div className="fixed inset-0 z-[700] bg-black/40 lg:hidden" onClick={() => setMenu(false)}>
-          <div className="h-full w-[min(20rem,100%)] overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
+          <div className="h-full w-[min(20rem,100vw)] overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
             <div className="sticky top-0 z-10 bg-[#e8b923] text-white">
               <div className="flex items-center justify-between px-3 py-3">
                 <h2>{selected?.name ?? "Стопанство"}</h2>
@@ -329,7 +329,7 @@ export default function AdminPage() {
               <select className="w-full rounded border border-black/10 px-3 py-2 text-base" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
                 {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
               </select>
-              <FieldFilters query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(selectedId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
+              <FieldFilters hideActions query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(selectedId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
               <ul className="divide-y divide-black/10">
                 {(filtered.features ?? []).map((feature) => {
                   const id = String(feature.properties?.field_id ?? feature.id ?? "");
@@ -346,6 +346,14 @@ export default function AdminPage() {
                   );
                 })}
               </ul>
+              <details className="rounded border border-black/10 p-2">
+                <summary className="text-sm">Година</summary>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void createYear()}>Нова година</button>
+                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void exportYear()} disabled={!year}>Експорт</button>
+                  <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
+                </div>
+              </details>
             </div>
             ) : (
             <div className="space-y-4 p-3">

@@ -165,6 +165,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   const [sowingDate, setSowingDate] = useState("");
   const [localName, setLocalName] = useState("");
   const [color, setColor] = useState("#c4a35a");
+  const [tab, setTab] = useState<"work" | "visit" | "field">("work");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -514,16 +515,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     <aside className="flex h-auto flex-col overflow-hidden bg-white lg:h-[32rem] lg:max-h-[32rem] lg:rounded-lg lg:border lg:border-black/10">
       <div className="flex items-start justify-between gap-3 border-b border-black/10 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <form className="flex gap-2" onSubmit={saveLocalName}>
-            <input
-              className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-base"
-              placeholder="Твое име"
-              value={localName}
-              onChange={(event) => setLocalName(event.target.value)}
-            />
-            <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Запиши</button>
-          </form>
-          <h2 className="mt-2 text-lg">{localName || name}</h2>
+          <h2 className="truncate text-lg">{localName || name}</h2>
           {localName ? <p className="text-xs text-black/40">от файла: {name}</p> : null}
           <p className="text-sm text-black/60">{areaDka != null ? `${areaDka} дка` : "Без площ"}</p>
           {harvestAfter ? (
@@ -531,24 +523,36 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
               {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
             </p>
           ) : null}
-          <div className="mt-2 flex items-center gap-1">
-            {COLORS.map((item) => (
-              <button
-                key={item}
-                className="h-5 w-5 rounded-full border border-black/20"
-                style={{ background: item, outline: color === item ? "2px solid #111" : "none" }}
-                type="button"
-                onClick={() => void saveColor(item)}
-              />
-            ))}
-            <input className="h-5 w-8" type="color" value={color} onChange={(event) => void saveColor(event.target.value)} />
-          </div>
         </div>
-        <button className="text-sm underline" type="button" onClick={onClose}>Затвори</button>
+        <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={onClose}>Затвори</button>
+      </div>
+      <div className="grid grid-cols-3 border-b border-black/10 text-sm">
+        {([["work", "Обработка"], ["visit", "Визита"], ["field", "Нива"]] as const).map(([id, label]) => (
+          <button key={id} className={`py-3 ${tab === id ? "bg-[#234237] text-white" : ""}`} type="button" onClick={() => setTab(id)}>{label}</button>
+        ))}
       </div>
       <div className="flex-1 space-y-4 overflow-auto p-4">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
+        {tab === "work" ? (
+        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addTreatment}>
+          <h3 className="text-sm">Нова обработка</h3>
+          {treatmentForm()}
+          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
+        </form>
+        ) : null}
+        {tab === "field" ? (
+        <>
+        <form className="flex gap-2" onSubmit={saveLocalName}>
+          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-base" placeholder="Твое име" value={localName} onChange={(event) => setLocalName(event.target.value)} />
+          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Запиши</button>
+        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          {COLORS.map((item) => (
+            <button key={item} className="h-9 w-9 rounded-full border border-black/20" style={{ background: item, outline: color === item ? "2px solid #111" : "none" }} type="button" onClick={() => void saveColor(item)} />
+          ))}
+          <input className="h-9 w-12" type="color" value={color} onChange={(event) => void saveColor(event.target.value)} />
+        </div>
         <form className="grid grid-cols-2 gap-2" onSubmit={saveCrop}>
           <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Култура" value={crop} onChange={(e) => setCrop(e.target.value)} />
           <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Сезон" value={cropSeason} onChange={(e) => setCropSeason(e.target.value)} />
@@ -557,6 +561,8 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
           <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Предшественик" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} />
           <button className="col-span-2 rounded bg-[#234237] px-3 py-1 text-sm text-white" disabled={busy}>Запиши културата</button>
         </form>
+        </>) : null}
+        {tab === "work" ? (
         <section>
           <h3 className="text-sm">Обработки</h3>
           {treatments.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
@@ -574,9 +580,9 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
                     <div className="text-black/70">{treatmentLine(item)}</div>
                     {item.notes ? <div className="mt-1">{item.notes}</div> : null}
                     <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
-                    <div className="mt-1 flex gap-3 text-xs">
-                      <button className="underline" type="button" onClick={() => setEditing(item.id)}>Промени</button>
-                      <button className="text-red-700 underline" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
+                    <div className="mt-2 flex gap-2">
+                      <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => setEditing(item.id)}>Промени</button>
+                      <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
                     </div>
                   </>
                 )}
@@ -584,6 +590,9 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
             ))}
           </ul>
         </section>
+        ) : null}
+        {tab === "field" ? (
+        <>
         <section>
           <h3 className="text-sm">Почвен анализ</h3>
           {soils.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
@@ -595,11 +604,36 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
                   {[item.ph != null ? `pH ${item.ph}` : "", item.nitrogen != null ? `N ${item.nitrogen}` : "", item.phosphorus != null ? `P ${item.phosphorus}` : "", item.potassium != null ? `K ${item.potassium}` : "", item.organic != null ? `орг. ${item.organic}` : ""].filter(Boolean).join(" · ") || "Без числа"}
                 </div>
                 {item.pdf_path && docs[item.pdf_path] ? <a className="mt-1 block text-xs underline" href={docs[item.pdf_path]} target="_blank" rel="noreferrer">PDF</a> : null}
-                <button className="mt-1 text-xs text-red-700 underline" type="button" onClick={() => void removeSoil(item.id)}>Изтрий</button>
+                <button className="mt-2 rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeSoil(item.id)}>Изтрий</button>
               </li>
             ))}
           </ul>
         </section>
+        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addSoil}>
+          <h3 className="text-sm">Нов почвен анализ</h3>
+          <input className="w-full rounded border border-black/10 px-2 py-2 text-base" name="date" type="date" defaultValue={today()} required />
+          <div className="grid grid-cols-3 gap-2">
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="ph" placeholder="pH" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="n" placeholder="N" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="p" placeholder="P" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="k" placeholder="K" />
+            <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="organic" placeholder="Органично" />
+          </div>
+          <FilePick name="pdf" accept="application/pdf" label="Качи PDF" hint="почвен анализ" />
+          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
+        </form>
+        </>
+        ) : null}
+        {tab === "visit" ? (
+        <>
+        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addVisit}>
+          <h3 className="text-sm">Нова визита</h3>
+          <input className="w-full rounded border border-black/10 px-2 py-2 text-base" name="date" type="date" defaultValue={today()} required />
+          <textarea className="w-full rounded border border-black/10 px-2 py-2 text-base" name="observation" placeholder="Наблюдение" rows={2} />
+          <textarea className="w-full rounded border border-black/10 px-2 py-2 text-base" name="recommendation" placeholder="Препоръка" rows={2} />
+          <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
+          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
+        </form>
         <section>
           <h3 className="text-sm">Визити</h3>
           {visits.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
@@ -625,9 +659,9 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
                       </div>
                     ) : null}
                     <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
-                    <div className="mt-1 flex gap-3 text-xs">
-                      <button className="underline" type="button" onClick={() => setEditing(item.id)}>Промени</button>
-                      <button className="text-red-700 underline" type="button" onClick={() => void removeVisit(item.id)}>Изтрий</button>
+                    <div className="mt-2 flex gap-2">
+                      <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => setEditing(item.id)}>Промени</button>
+                      <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeVisit(item.id)}>Изтрий</button>
                     </div>
                   </>
                 )}
@@ -635,32 +669,8 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
             ))}
           </ul>
         </section>
-        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addTreatment}>
-          <h3 className="text-sm">Нова обработка</h3>
-          {treatmentForm()}
-          <button className="rounded bg-[#234237] px-3 py-1 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
-        </form>
-        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addSoil}>
-          <h3 className="text-sm">Нов почвен анализ</h3>
-          <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={today()} required />
-          <div className="grid grid-cols-3 gap-2">
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="ph" placeholder="pH" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="n" placeholder="N" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="p" placeholder="P" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="k" placeholder="K" />
-            <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="organic" placeholder="Органично" />
-          </div>
-          <FilePick name="pdf" accept="application/pdf" label="Качи PDF" hint="почвен анализ" />
-          <button className="rounded bg-[#234237] px-3 py-1 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
-        </form>
-        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addVisit}>
-          <h3 className="text-sm">Нова визита</h3>
-          <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={today()} required />
-          <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="observation" placeholder="Наблюдение" rows={2} />
-          <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="recommendation" placeholder="Препоръка" rows={2} />
-          <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
-          <button className="rounded bg-[#234237] px-3 py-1 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
-        </form>
+        </>
+        ) : null}
       </div>
     </aside>
   );

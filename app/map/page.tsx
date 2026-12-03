@@ -194,18 +194,18 @@ export default function MapPage() {
   return (
     <main className="min-h-screen">
       <OfflineBanner />
-      <header className="safe-top fixed inset-x-0 top-0 z-[600] flex h-12 items-center bg-[#e8b923] px-2 text-white lg:hidden">
+      <header className="mobile-bar fixed inset-x-0 top-0 z-[600] flex items-center bg-[#e8b923] px-2 text-white lg:hidden">
         <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
         <h1 className="flex-1 text-center text-lg">Карта</h1>
         <button className="px-2 text-sm" type="button" onClick={() => void signOut()}>Изход</button>
       </header>
-      <div className="fixed inset-x-0 bottom-0 top-12 lg:hidden" style={{ "--sheet": selected ? "7.5rem" : "0px" } as React.CSSProperties}>
+      <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selected ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={(field) => { setSelected(field); setSheetOpen(false); }} onChanged={() => void loadFields()} /> : null}
         {selected ? (
           <div className={`safe-bottom absolute inset-x-0 bottom-0 z-[550] overflow-hidden rounded-t-2xl bg-white shadow-2xl ${sheetOpen ? "h-[72%]" : "h-28"}`}>
             <button className="flex w-full flex-col items-center px-3 py-2" type="button" onClick={() => setSheetOpen((value) => !value)}>
               <span className="h-1 w-10 rounded bg-black/20" />
-              <span className="mt-1 w-full truncate text-center text-sm">{selected.name} · {selected.areaDka ?? "?"} дка</span>
+              <span className="mt-1 w-full truncate text-center text-sm">{String(filtered.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === selected.id)?.properties?.local_name || selected.name)} · {selected.areaDka ?? "?"} дка</span>
               <span className="text-xs text-black/40">{sheetOpen ? "Свий" : "Отвори обработките"}</span>
             </button>
             {sheetOpen ? (
@@ -218,13 +218,13 @@ export default function MapPage() {
       </div>
       {menu ? (
         <div className="fixed inset-0 z-[700] bg-black/40 lg:hidden" onClick={() => setMenu(false)}>
-          <div className="h-full w-80 overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
+          <div className="h-full w-[min(20rem,100vw)] overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between bg-[#e8b923] px-3 py-3 text-white">
               <h2>Ниви</h2>
               <button type="button" onClick={() => setMenu(false)}>✕</button>
             </div>
             <div className="space-y-3 p-3">
-              <FieldFilters query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(clientId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
+              <FieldFilters hideActions query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(clientId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
               <ul className="divide-y divide-black/10">
                 {(filtered.features ?? []).map((feature) => {
                   const id = String(feature.properties?.field_id ?? feature.id ?? "");
@@ -241,6 +241,14 @@ export default function MapPage() {
                   );
                 })}
               </ul>
+              <details className="rounded border border-black/10 p-2">
+                <summary className="text-sm">Година</summary>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void createYear()}>Нова година</button>
+                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void exportYear()} disabled={!year}>Експорт</button>
+                  <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
+                </div>
+              </details>
             </div>
           </div>
         </div>

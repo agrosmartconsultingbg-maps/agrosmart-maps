@@ -35,7 +35,7 @@ export function OfflineBanner() {
 
   if (!off && waiting === 0) return null;
   return (
-    <div className="bg-[#234237] px-4 py-1 text-center text-xs text-white">
+    <div className="fixed inset-x-0 top-[calc(3rem+env(safe-area-inset-top))] z-[650] bg-[#234237] px-4 py-2 text-center text-sm text-white lg:static lg:top-auto lg:z-auto">
       {off ? "Офлайн — работиш от запазеното. Промените чакат връзка." : `Изпращам ${waiting} записа.`}
     </div>
   );

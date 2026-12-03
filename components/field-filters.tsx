@@ -12,9 +12,10 @@ type Props = {
   onNewYear: () => void;
   onDeleteYear: () => void;
   onExportYear: () => void;
+  hideActions?: boolean;
 };
 
-export function FieldFilters({ query, crop, year, crops, years, onQuery, onCrop, onYear, onNewYear, onDeleteYear, onExportYear }: Props) {
+export function FieldFilters({ query, crop, year, crops, years, onQuery, onCrop, onYear, onNewYear, onDeleteYear, onExportYear, hideActions }: Props) {
   return (
     <div className="grid gap-2 sm:grid-cols-[1fr_10rem_8rem_auto]">
       <input className="w-full rounded border border-black/10 bg-white px-3 py-2 text-sm" placeholder="Блок" value={query} onChange={(e) => onQuery(e.target.value)} />
@@ -25,11 +26,13 @@ export function FieldFilters({ query, crop, year, crops, years, onQuery, onCrop,
       <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={year} onChange={(e) => onYear(e.target.value)}>
         {years.map((item) => <option key={item} value={item}>{item}</option>)}
       </select>
+      {hideActions ? null : (
       <div className="flex flex-wrap gap-2">
         <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm" type="button" onClick={onNewYear}>Нова година</button>
         <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm text-red-700" type="button" onClick={onDeleteYear} disabled={!year}>Изтрий година</button>
         <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm" type="button" onClick={onExportYear} disabled={!year}>Експорт година</button>
       </div>
+      )}
     </div>
   );
 }

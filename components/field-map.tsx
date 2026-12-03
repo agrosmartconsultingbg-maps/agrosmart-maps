@@ -679,18 +679,6 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
 
   return (
     <div className={tall ? "relative h-full" : "relative"}>
-      {tall && highlightId && mode === "view" ? (
-        <div className="absolute left-0 right-0 top-0 z-[500] flex items-center justify-between bg-white/95 px-3 py-2 text-sm shadow">
-          <div>
-            <div className="font-medium">{data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId)?.properties?.local_name || data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId)?.properties?.block_name || "Нива"}</div>
-            <div className="text-xs text-black/60">{data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId)?.properties?.area_dka ?? "?"} дка</div>
-          </div>
-          <div className="flex gap-2">
-            <button className="rounded bg-[#e8b923] px-2 py-1 text-xs" type="button" onClick={startEdit}>Граници</button>
-            <button className="rounded bg-white px-2 py-1 text-xs text-red-700 shadow" type="button" onClick={() => void removeField()}>Изтрий</button>
-          </div>
-        </div>
-      ) : null}
       {tall && mode !== "view" ? (
         <div className="absolute left-0 right-0 top-0 z-[500] flex items-center justify-between bg-white/95 px-3 py-2 text-sm shadow">
           <div className="text-xs">{mode === "draw" ? "Нова нива" : mode === "poi" ? "Точка" : "Граници"}{mode === "poi" ? "" : ` · ${pointCount} точки`}</div>
@@ -722,21 +710,23 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
       </div>
       {tall ? (
         <>
-          <div className="absolute left-3 top-16 z-[500] flex flex-col gap-2">
+          <div className={`absolute left-3 z-[500] flex flex-col gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
             <button className="grid h-11 w-11 place-items-center rounded-full bg-white text-lg shadow" type="button" onClick={() => map.current?.locate({ setView: true, maxZoom: 17 })}>⌖</button>
             <button className={`grid h-11 w-11 place-items-center rounded-full text-lg shadow ${tools ? "bg-[#e8b923]" : "bg-white"}`} type="button" onClick={() => setTools((value) => !value)}>▢</button>
           </div>
           {tools && mode === "view" ? (
             <div className="absolute left-16 top-28 z-[500] flex w-44 flex-col gap-1 rounded-lg bg-white p-2 text-sm shadow">
               {!highlightId ? <p className="px-3 py-1 text-xs text-black/50">Първо кликни нива.</p> : null}
+              <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId} onClick={() => { startEdit(); setTools(false); }}>Граници</button>
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId} onClick={() => { startPoi(); setTools(false); }}>Точка</button>
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void cutOut(); setTools(false); }}>Изрежи</button>
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!canRestore} onClick={() => { void restoreGeom(); setTools(false); }}>Върни границите</button>
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void undoCut(); setTools(false); }}>Назад изрязване</button>
+              <button className="rounded px-3 py-2 text-left text-red-700 disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void removeField(); setTools(false); }}>Изтрий нива</button>
             </div>
           ) : null}
           {mode === "view" ? <button className="absolute bottom-[calc(6rem+var(--sheet,0px)+env(safe-area-inset-bottom))] left-3 z-[500] grid h-14 w-14 place-items-center rounded-full bg-[#e8b923] text-3xl text-white shadow" type="button" onClick={startDraw}>+</button> : null}
-          <div className="absolute right-3 top-16 z-[500] flex flex-col gap-2">
+          <div className={`absolute right-3 z-[500] flex flex-col gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
             <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => { if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] }); }}>◎</button>
             <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomIn()}>+</button>
             <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomOut()}>−</button>
