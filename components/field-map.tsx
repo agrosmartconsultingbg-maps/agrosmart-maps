@@ -3,11 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap, Marker as LeafletMarker, Polygon as LeafletPolygon, Polyline as LeafletPolyline } from "leaflet";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { online, queueJob } from "@/lib/offline";
 
 type FieldHit = { id: string; name: string; areaDka: number | null; localName: string | null };
 type Overlap = { id: string; name: string; area_dka: number; overlap_dka: number };
 type Point = { lat: number; lng: number };
-type Mode = "view" | "draw" | "edit";
+type Mode = "view" | "draw" | "edit" | "poi";
+type Poi = { id: string; field_id: string; kind: string; label: string | null; lat: number; lng: number };
+const KINDS = ["Камък", "Проблемна зона", "Вход", "Друго"];
 
 type Props = {
   data: GeoJSON.FeatureCollection | null;
@@ -92,6 +95,9 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   const handles = useRef<LeafletMarker[]>([]);
   const modeRef = useRef<Mode>("view");
   const pointsRef = useRef<Point[]>([]);
+  const historyRef = useRef<Point[][]>([]);
+  const lastGeom = useRef<{ id: string; points: Point[] } | null>(null);
+  const poiLayer = useRef<{ remove: () => void }[]>([]);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>("view");
   const [choices, setChoices] = useState<FieldHit[]>([]);
@@ -100,8 +106,17 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   const [note, setNote] = useState("");
   const [pointCount, setPointCount] = useState(0);
   const [hover, setHover] = useState<{ x: number; y: number; name: string; area: string; crop: string } | null>(null);
+  const [pois, setPois] = useState<Poi[]>([]);
+  const [pendingPoi, setPendingPoi] = useState<Point | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRestore, setCanRestore] = useState(false);
 
   useEffect(() => { modeRef.current = mode; }, [mode]);
+
+  function remember() {
+    historyRef.current.push(pointsRef.current.map((point) => ({ ...point })));
+    setCanUndo(true);
+  }
 
   function clearDraft() {
     draftLine.current?.remove();
@@ -134,6 +149,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
       const marker = L.marker(point, { icon, draggable: closed });
       marker.addTo(map.current!);
       if (closed) {
+        marker.on("dragstart", remember);
         marker.on("drag", () => {
           const moved = marker.getLatLng();
           const updated = pointsRef.current.map((item, itemIndex) => itemIndex === index ? { lat: moved.lat, lng: moved.lng } : item);
@@ -167,13 +183,41 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     };
   }, []);
 
+  useEffect(() => { if (ready) void loadPois(); }, [ready, clientId, data]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    let cancelled = false;
+    async function paintPois() {
+      if (!map.current) return;
+      const L = await import("leaflet");
+      if (cancelled || !map.current) return;
+      poiLayer.current.forEach((marker) => marker.remove());
+      const colors: Record<string, string> = { "Камък": "#6b7280", "Проблемна зона": "#8a1c1c", "Вход": "#234237", "Друго": "#3b82f6" };
+      poiLayer.current = pois.map((poi) => {
+        const marker = L.circleMarker([poi.lat, poi.lng], { radius: 7, color: colors[poi.kind] || "#234237", fillColor: colors[poi.kind] || "#234237", fillOpacity: 0.9 });
+        marker.bindTooltip(`${poi.kind}${poi.label ? ` · ${poi.label}` : ""}`);
+        marker.on("click", () => void removePoi(poi.id));
+        marker.addTo(map.current!);
+        return marker;
+      });
+    }
+    void paintPois();
+    return () => { cancelled = true; };
+  }, [pois, ready]);
+
   useEffect(() => {
     if (!ready || !map.current) return;
     const current = map.current;
     function onClick(event: { latlng: { lat: number; lng: number } }) {
       if (modeRef.current === "draw") {
+        remember();
         const next = [...pointsRef.current, { lat: event.latlng.lat, lng: event.latlng.lng }];
         void paintDraft(next, false);
+        return;
+      }
+      if (modeRef.current === "poi") {
+        setPendingPoi({ lat: event.latlng.lat, lng: event.latlng.lng });
         return;
       }
       if (modeRef.current === "edit") return;
@@ -253,8 +297,17 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     return () => { cancelled = true; };
   }, [data, ready, highlightId]);
 
+  function undo() {
+    const previous = historyRef.current.pop();
+    setCanUndo(historyRef.current.length > 0);
+    if (!previous) return;
+    void paintDraft(previous, modeRef.current === "edit");
+  }
+
   function startDraw() {
     clearDraft();
+    historyRef.current = [];
+    setCanUndo(false);
     pointsRef.current = [];
     setPointCount(0);
     setChoices([]);
@@ -271,12 +324,24 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     setChoices([]);
     setOverlaps([]);
     setNote(ring.length > next.length ? `Опростих от ${ring.length} на ${next.length} точки, за да се местят.` : "Мърдай точките.");
+    historyRef.current = [];
+    setCanUndo(false);
     setMode("edit");
     void paintDraft(next, true);
   }
 
+  function startPoi() {
+    setChoices([]);
+    setOverlaps([]);
+    setNote("Кликни къде да сложа точката.");
+    setMode("poi");
+  }
+
   function cancel() {
     clearDraft();
+    historyRef.current = [];
+    setCanUndo(false);
+    setPendingPoi(null);
     pointsRef.current = [];
     setPointCount(0);
     setNote("");
@@ -307,6 +372,15 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     const current = pointsRef.current;
     if (!supabase || !highlightId || current.length < 3) return;
     setBusy(true);
+    const previous = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
+    if (previous) { lastGeom.current = { id: highlightId, points: outerRing(previous) }; setCanRestore(true); }
+    if (!online()) {
+      queueJob({ fn: "update_field_geom", args: { p_field_id: highlightId, p_geojson: toPolygon(current) } });
+      setBusy(false);
+      cancel();
+      setNote("Офлайн. Промяната чака връзка.");
+      return;
+    }
     const { data: area, error } = await supabase.rpc("update_field_geom", {
       p_field_id: highlightId,
       p_geojson: toPolygon(current),
@@ -345,6 +419,61 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     onChanged?.();
   }
 
+  async function restoreGeom() {
+    const previous = lastGeom.current;
+    const supabase = getSupabaseBrowserClient();
+    if (!previous || !supabase) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("update_field_geom", { p_field_id: previous.id, p_geojson: toPolygon(previous.points) });
+    setBusy(false);
+    if (error) { setNote(error.message); return; }
+    lastGeom.current = null;
+    setCanRestore(false);
+    setNote("Границите са върнати.");
+    onChanged?.();
+  }
+
+  async function placePoi(kind: string) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !highlightId || !pendingPoi) return;
+    const label = prompt("Бележка", kind) ?? kind;
+    setBusy(true);
+    if (!online()) {
+      queueJob({ fn: "add_field_point", args: { p_field_id: highlightId, p_kind: kind, p_label: label, p_lat: pendingPoi.lat, p_lng: pendingPoi.lng } });
+      setBusy(false);
+      setPendingPoi(null);
+      setNote("Офлайн. Точката чака връзка.");
+      return;
+    }
+    const { error } = await supabase.rpc("add_field_point", {
+      p_field_id: highlightId,
+      p_kind: kind,
+      p_label: label,
+      p_lat: pendingPoi.lat,
+      p_lng: pendingPoi.lng,
+    });
+    setBusy(false);
+    setPendingPoi(null);
+    if (error) { setNote(error.message); return; }
+    setNote("Точката е сложена.");
+    await loadPois();
+  }
+
+  async function loadPois() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { data: rows } = await supabase.rpc("field_points", { p_client_id: clientId || null });
+    setPois((rows ?? []) as Poi[]);
+  }
+
+  async function removePoi(id: string) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !confirm("Да махна тази точка?")) return;
+    const { error } = await supabase.rpc("delete_field_point", { p_id: id });
+    if (error) { setNote(error.message); return; }
+    await loadPois();
+  }
+
   async function removeField() {
     const supabase = getSupabaseBrowserClient();
     const feature = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
@@ -367,12 +496,15 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
           <>
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startDraw}>Нова нива</button>
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startEdit}>Граници</button> : null}
+            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startPoi}>Точка</button> : null}
+            {canRestore ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={() => void restoreGeom()}>Върни границите</button> : null}
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs text-red-700 shadow" type="button" disabled={busy} onClick={() => void removeField()}>Изтрий</button> : null}
           </>
         ) : (
           <>
-            <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white shadow" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button>
+            {mode !== "poi" ? <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white shadow" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
+            {canUndo ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={undo}>Назад</button> : null}
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={cancel}>Откажи</button>
           </>
         )}
@@ -383,6 +515,13 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
         <div className="pointer-events-none absolute z-[500] rounded bg-white/95 px-2 py-1 text-xs shadow" style={{ left: hover.x + 12, top: hover.y + 12 }}>
           <div className="font-medium">{hover.name}</div>
           <div className="text-black/60">{[hover.area, hover.crop].filter(Boolean).join(" · ")}</div>
+        </div>
+      ) : null}
+      {pendingPoi ? (
+        <div className="absolute right-3 top-3 z-[500] w-48 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
+          <div className="mb-1 text-xs text-black/50">Каква точка?</div>
+          {KINDS.map((kind) => <button key={kind} className="block w-full rounded px-2 py-1 text-left hover:bg-black/5" type="button" onClick={() => void placePoi(kind)}>{kind}</button>)}
+          <button className="mt-1 text-xs underline" type="button" onClick={() => setPendingPoi(null)}>Откажи</button>
         </div>
       ) : null}
       {overlaps.length > 0 ? (

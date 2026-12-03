@@ -6,9 +6,11 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
+import { OfflineBanner } from "@/components/offline-banner";
 import { ZipUpload } from "@/components/zip-upload";
 import { downloadReport } from "@/lib/report";
 import { filterFields, uniqueValues } from "@/lib/field-filter";
+import { readCache, saveCache } from "@/lib/offline";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -91,8 +93,16 @@ export default function AdminPage() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !id) return;
     const { data, error: loadError } = await supabase.rpc("my_fields_geojson", { p_client_id: id });
-    if (loadError) { setError(loadError.message); return; }
-    const collection = data as GeoJSON.FeatureCollection;
+    let collection = data as GeoJSON.FeatureCollection | null;
+    if (loadError || !collection) {
+      const cached = readCache<GeoJSON.FeatureCollection>(`fields:${id}`);
+      if (!cached) { setError(loadError?.message ?? "Няма връзка"); return; }
+      collection = cached;
+      setError("Офлайн. Показвам запазените ниви.");
+    } else {
+      saveCache(`fields:${id}`, collection);
+      setError("");
+    }
     setFields({
       geojson: collection,
       blocks: collection.features.map((feature) => ({
@@ -207,6 +217,7 @@ export default function AdminPage() {
 
   return (
     <main className="min-h-screen">
+      <OfflineBanner />
       <header className="flex items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
         <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>

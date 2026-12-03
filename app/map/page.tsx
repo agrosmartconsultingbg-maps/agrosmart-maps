@@ -6,8 +6,10 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
+import { OfflineBanner } from "@/components/offline-banner";
 import { downloadReport } from "@/lib/report";
 import { filterFields, uniqueValues } from "@/lib/field-filter";
+import { readCache, saveCache } from "@/lib/offline";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -54,9 +56,17 @@ export default function MapPage() {
   async function loadFields() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const { data: collection, error: loadError } = await supabase.rpc("my_fields_geojson");
-    if (loadError) { setError(loadError.message); return; }
-    const geojson = collection as GeoJSON.FeatureCollection;
+    const { data, error: loadError } = await supabase.rpc("my_fields_geojson");
+    let geojson = data as GeoJSON.FeatureCollection | null;
+    if (loadError || !geojson) {
+      const cached = readCache<GeoJSON.FeatureCollection>("my-fields");
+      if (!cached) { setError(loadError?.message ?? "Няма връзка"); return; }
+      geojson = cached;
+      setError("Офлайн. Показвам запазените ниви.");
+    } else {
+      saveCache("my-fields", geojson);
+      setError("");
+    }
     setFields({
       geojson,
       blocks: geojson.features.map((feature) => ({
@@ -124,6 +134,7 @@ export default function MapPage() {
 
   return (
     <main className="min-h-screen">
+      <OfflineBanner />
       <header className="flex items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6">
         <div>
           <p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Агро Смарт Консултинг</p>
