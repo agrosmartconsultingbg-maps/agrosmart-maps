@@ -13,7 +13,7 @@ type Props = {
   data: GeoJSON.FeatureCollection | null;
   highlightId?: string | null;
   clientId?: string;
-  onSelect?: (field: { id: string; name: string; areaDka: number | null }) => void;
+  onSelect?: (field: { id: string; name: string; areaDka: number | null } | null) => void;
   onChanged?: () => void;
 };
 
@@ -326,6 +326,21 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     onChanged?.();
   }
 
+  async function removeField() {
+    const supabase = getSupabaseBrowserClient();
+    const feature = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
+    if (!supabase || !highlightId || !feature) return;
+    const name = String(feature.properties?.block_name ?? "тази нива");
+    if (!confirm(`Да изтрия ${name}? Обработките и визитите ще се изтрият с нея.`)) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("delete_field", { p_field_id: highlightId });
+    setBusy(false);
+    if (error) { setNote(error.message); return; }
+    setNote(`${name} е изтрита.`);
+    onSelect?.(null);
+    onChanged?.();
+  }
+
   return (
     <div className="relative">
       <div className="absolute left-14 top-3 z-[500] flex max-w-[calc(100%-4.5rem)] flex-wrap gap-2">
@@ -334,6 +349,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startDraw}>Нова нива</button>
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startEdit}>Граници</button> : null}
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
+            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs text-red-700 shadow" type="button" disabled={busy} onClick={() => void removeField()}>Изтрий</button> : null}
           </>
         ) : (
           <>
