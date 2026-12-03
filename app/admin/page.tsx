@@ -8,7 +8,7 @@ import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ZipUpload } from "@/components/zip-upload";
-import { downloadReport } from "@/lib/report";
+import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
 import { readCache, saveCache } from "@/lib/offline";
@@ -189,6 +189,28 @@ export default function AdminPage() {
     await load();
   }
 
+  async function deleteYear() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !selectedId || !year) return;
+    if (!confirm(`Да изтрия година ${year}? Махат се плановете, обработките и визитите за нея.`)) return;
+    const removed = year;
+    const { error: saveError } = await supabase.rpc("delete_season", { p_client_id: selectedId, p_season: removed });
+    if (saveError) { setError(saveError.message); return; }
+    const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: selectedId });
+    const next = ((seasons ?? []) as { season: string }[]).map((item) => item.season).sort().at(-1) ?? "";
+    setYear(next);
+    await loadFields(selectedId, next);
+    setDone(`Година ${removed} е изтрита.`);
+  }
+
+  async function exportYear() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !selected || !year) return;
+    const { data, error: reportError } = await supabase.rpc("year_report", { p_client_id: selected.id, p_season: year });
+    if (reportError) { setError(reportError.message); return; }
+    downloadYearReport(`${selected.name}-${year}.csv`, (data ?? []) as Record<string, string | number | null>[]);
+  }
+
   async function exportReport() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !selected) return;
@@ -316,6 +338,8 @@ export default function AdminPage() {
               onCrop={setCrop}
               onYear={(value) => { setYear(value); void loadFields(selectedId, value); }}
               onNewYear={() => void createYear()}
+              onDeleteYear={() => void deleteYear()}
+              onExportYear={() => void exportYear()}
             />
             {query && matches.length > 0 ? (
               <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">

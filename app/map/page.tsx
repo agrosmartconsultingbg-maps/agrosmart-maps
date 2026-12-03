@@ -7,7 +7,7 @@ import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
 import { OfflineBanner } from "@/components/offline-banner";
-import { downloadReport } from "@/lib/report";
+import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
 import { readCache, saveCache } from "@/lib/offline";
@@ -138,6 +138,27 @@ export default function MapPage() {
     router.replace("/");
   }
 
+  async function deleteYear() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !clientId || !year) return;
+    if (!confirm(`Да изтрия година ${year}? Махат се плановете, обработките и визитите за нея.`)) return;
+    const removed = year;
+    const { error: saveError } = await supabase.rpc("delete_season", { p_client_id: clientId, p_season: removed });
+    if (saveError) { setError(saveError.message); return; }
+    const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: clientId });
+    const next = ((seasons ?? []) as { season: string }[]).map((item) => item.season).sort().at(-1) ?? "";
+    setYear(next);
+    await loadFields(next);
+  }
+
+  async function exportYear() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !clientId || !year) return;
+    const { data, error: reportError } = await supabase.rpc("year_report", { p_client_id: clientId, p_season: year });
+    if (reportError) { setError(reportError.message); return; }
+    downloadYearReport(`godina-${year}.csv`, (data ?? []) as Record<string, string | number | null>[]);
+  }
+
   async function exportReport() {
     const supabase = getSupabaseBrowserClient();
     const reportClient = clientId || activity[0]?.client_id;
@@ -180,6 +201,8 @@ export default function MapPage() {
             onCrop={setCrop}
             onYear={(value) => { setYear(value); void loadFields(value); }}
             onNewYear={() => void createYear()}
+            onDeleteYear={() => void deleteYear()}
+            onExportYear={() => void exportYear()}
           />
           {query && matches.length > 0 ? (
             <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">
