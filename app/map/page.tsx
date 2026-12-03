@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
+import { downloadReport } from "@/lib/report";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -36,9 +37,9 @@ export default function MapPage() {
   const [query, setQuery] = useState("");
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [error, setError] = useState("");
-  const matches = (fields?.geojson.features ?? []).filter((feature) =>
-    String(feature.properties?.block_name ?? "").toLowerCase().includes(query.trim().toLowerCase()),
-  ).slice(0, 8);
+  const matches = (fields?.geojson.features ?? [])
+    .filter((feature) => String(feature.properties?.block_name ?? "").toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 8);
   const groups = activity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
     acc[key] = acc[key] ?? [];
@@ -91,23 +92,16 @@ export default function MapPage() {
     router.replace("/");
   }
 
-  async function downloadReport() {
+  async function exportReport() {
     const supabase = getSupabaseBrowserClient();
     const clientId = activity[0]?.client_id;
     if (!supabase || !clientId) return;
     const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: clientId });
-    if (reportError) { setError(reportError.message); return; }
-    const rows = (data ?? []) as Record<string, string | number | null>[];
-    const headers = ["вид", "блок", "дка", "култура", "сезон", "дата", "описание", "препарат", "норма", "бележка", "кой"];
-    const keys = ["kind", "block", "area_dka", "crop", "crop_season", "event_date", "detail", "product", "norm", "notes", "who"];
-    const lines = [headers.join(","), ...rows.map((row) => keys.map((key) => `"${String(row[key] ?? "").replace(/"/g, """)}"`.replace("""", '""')).join(","))];
-    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "otchet.csv";
-    link.click();
-    URL.revokeObjectURL(url);
+    if (reportError) {
+      setError(reportError.message);
+      return;
+    }
+    downloadReport("otchet.csv", (data ?? []) as Record<string, string | number | null>[]);
   }
 
   if (!ready) return <main className="p-6 text-sm">Зареждам...</main>;
@@ -120,7 +114,7 @@ export default function MapPage() {
           <h1 className="mt-1 text-2xl">Моите ниви</h1>
         </div>
         <div className="flex gap-3">
-          <button className="text-sm underline" onClick={() => void downloadReport()}>Отчет</button>
+          <button className="text-sm underline" onClick={() => void exportReport()}>Отчет</button>
           <button className="text-sm underline" onClick={() => void signOut()}>Изход</button>
         </div>
       </header>
