@@ -33,6 +33,11 @@ export function cropTotals(collection: GeoJSON.FeatureCollection | null) {
 
 export function nextSeason(years: string[]) {
   const last = [...years].sort().at(-1) ?? "";
+  const full = last.match(/(\d{4})-(\d{4})/);
+  if (full) {
+    const start = Number(full[2]);
+    return `${start}-${start + 1}`;
+  }
   const match = last.match(/(\d{2})-(\d{2})/);
   if (!match) return "27-28";
   const start = Number(match[2]);
