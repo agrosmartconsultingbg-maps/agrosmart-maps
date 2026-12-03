@@ -47,6 +47,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
   const [clientId, setClientId] = useState("");
   const [crop, setCrop] = useState("");
   const [cropSeason, setCropSeason] = useState("");
+  const [localName, setLocalName] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,12 +66,14 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
       visits: Visit[];
       crop: string | null;
       crop_season: string | null;
+      local_name: string | null;
       client_id: string;
     };
     setTreatments(history.treatments ?? []);
     setVisits(history.visits ?? []);
     setCrop(history.crop ?? "");
     setCropSeason(history.crop_season ?? "");
+    setLocalName(history.local_name ?? "");
     setClientId(history.client_id ?? "");
     const paths = (history.visits ?? []).flatMap((visit) => visit.photos ?? []);
     if (paths.length > 0) {
@@ -101,6 +104,21 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
       paths.push(path);
     }
     return paths;
+  }
+
+  async function saveLocalName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setBusy(true);
+    const { error: saveError } = await supabase.rpc("set_field_name", {
+      p_field_id: fieldId,
+      p_local_name: localName,
+    });
+    setBusy(false);
+    if (saveError) { setError(saveError.message); return; }
+    setDone("Името е записано.");
+    onSaved?.();
   }
 
   async function saveCrop(event: FormEvent<HTMLFormElement>) {
@@ -245,9 +263,18 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
   return (
     <aside className="flex h-auto max-h-[32rem] flex-col overflow-hidden rounded-lg border border-black/10 bg-white sm:h-[32rem]">
       <div className="flex items-start justify-between gap-3 border-b border-black/10 px-4 py-3">
-        <div>
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg">{name}</h2>
           <p className="text-sm text-black/60">{areaDka != null ? `${areaDka} дка` : "Без площ"}</p>
+          <form className="mt-2 flex gap-2" onSubmit={saveLocalName}>
+            <input
+              className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm"
+              placeholder="Твое име"
+              value={localName}
+              onChange={(event) => setLocalName(event.target.value)}
+            />
+            <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Запиши</button>
+          </form>
         </div>
         <button className="text-sm underline" type="button" onClick={onClose}>Затвори</button>
       </div>

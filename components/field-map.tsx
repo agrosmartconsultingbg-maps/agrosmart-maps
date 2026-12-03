@@ -59,11 +59,12 @@ export function FieldMap({ data, highlightId, onSelect }: Props) {
         },
         onEachFeature(feature, featureLayer) {
           const name = feature.properties?.block_name ?? "Блок";
+          const localName = feature.properties?.local_name;
           const area = feature.properties?.area_dka;
           const crop = feature.properties?.crop;
           const season = feature.properties?.crop_season;
           featureLayer.bindPopup(
-            `<strong>${name}</strong>${area ? `<br>${area} дка` : ""}${crop ? `<br>${crop}${season ? ` · ${season}` : ""}` : ""}`,
+            `<strong>${name}</strong>${localName ? `<br>${localName}` : ""}${area ? `<br>${area} дка` : ""}${crop ? `<br>${crop}${season ? ` · ${season}` : ""}` : ""}`,
           );
           featureLayer.on("click", () => {
             onSelect?.({
