@@ -21,7 +21,6 @@ export function FieldFilters({ query, crop, year, crops, years, onQuery, onCrop,
         {crops.map((item) => <option key={item} value={item}>{item}</option>)}
       </select>
       <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={year} onChange={(e) => onYear(e.target.value)}>
-        <option value="">Всички години</option>
         {years.map((item) => <option key={item} value={item}>{item}</option>)}
       </select>
       <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm" type="button" onClick={onNewYear}>Нова година</button>

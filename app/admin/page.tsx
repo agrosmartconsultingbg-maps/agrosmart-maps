@@ -107,7 +107,10 @@ export default function AdminPage() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !id) return;
     const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: id });
-    setExtraYears(((seasons ?? []) as { season: string }[]).map((item) => item.season));
+    const list = ((seasons ?? []) as { season: string }[]).map((item) => item.season).sort();
+    setExtraYears(list);
+    if (!season && list.at(-1)) season = list.at(-1)!;
+    if (!year && list.at(-1)) setYear(list.at(-1)!);
     const { data, error: loadError } = await supabase.rpc("my_fields_geojson", { p_client_id: id, p_season: season || null });
     let collection = data as GeoJSON.FeatureCollection | null;
     if (loadError || !collection) {

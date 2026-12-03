@@ -111,7 +111,9 @@ export default function MapPage() {
       if (first) {
         setClientId(first.id);
         const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: first.id });
-        setExtraYears(((seasons ?? []) as { season: string }[]).map((item) => item.season));
+        const list = ((seasons ?? []) as { season: string }[]).map((item) => item.season).sort();
+        setExtraYears(list);
+        if (!year && list.at(-1)) { setYear(list.at(-1)!); await loadFields(list.at(-1)!); }
       }
       await loadFields();
       await loadActivity();
