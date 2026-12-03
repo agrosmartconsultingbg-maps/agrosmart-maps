@@ -116,7 +116,8 @@ export function FieldMap({ data, highlightId, onSelect }: Props) {
       const ordered = [...data.features].sort(
         (left, right) => Number(right.properties?.area_dka ?? 0) - Number(left.properties?.area_dka ?? 0),
       );
-      layer.current = L.geoJSON({ type: "FeatureCollection", features: ordered }, {
+      const collection: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: ordered };
+      layer.current = L.geoJSON(collection, {
         interactive: false,
         style(feature) {
           const id = String(feature?.properties?.field_id ?? feature?.id ?? "");
