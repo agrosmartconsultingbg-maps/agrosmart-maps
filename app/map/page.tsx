@@ -196,33 +196,33 @@ export default function MapPage() {
             </ul>
           ) : null}
         </div>
-        <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
-          <FieldMap data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} />
+        <div className="grid gap-4 xl:grid-cols-[22rem_1fr_22rem]">
           {selected ? (
             <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); }} />
           ) : (
             <p className="text-sm text-black/50">Кликни блок, за да видиш историята.</p>
           )}
-        </div>
-        <div className="max-h-80 overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
-          <h2 className="text-sm">Записи за стопанството</h2>
-          {activity.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
-          {Object.entries(groups).map(([day, items]) => (
-            <section key={day} className="mt-3">
-              <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
-              <ul className="mt-1 divide-y divide-black/5">
-                {items.map((item) => (
-                  <li key={item.id} className="py-2 text-sm">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <div className="font-medium">{item.who}</div>
-                      <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
-                    </div>
-                    <div className="text-black/70">{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+          <FieldMap data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} />
+          <div className="max-h-[70vh] overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
+            <h2 className="text-sm">Записи за стопанството</h2>
+            {activity.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+            {Object.entries(groups).map(([day, items]) => (
+              <section key={day} className="mt-3">
+                <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
+                <ul className="mt-1 divide-y divide-black/5">
+                  {items.map((item) => (
+                    <li key={item.id} className="py-2 text-sm">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <div className="font-medium">{item.who}</div>
+                        <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                      </div>
+                      <div className="text-black/70">{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
         </div>
       </section>
     </main>

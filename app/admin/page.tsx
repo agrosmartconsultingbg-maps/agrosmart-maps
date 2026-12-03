@@ -332,15 +332,14 @@ export default function AdminPage() {
               </ul>
             ) : null}
           </div>
-          <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
-            <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} />
+          <div className="grid gap-4 xl:grid-cols-[22rem_1fr_22rem]">
             {selectedBlock ? (
               <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
             ) : (
               <p className="hidden text-sm text-black/50 xl:block">Кликни блок, за да видиш обработките.</p>
             )}
-          </div>
-          <div className="max-h-80 overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
+            <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} />
+            <div className="max-h-[70vh] overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm">Записи за {selected?.name ?? "стопанството"}</h2>
               <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
