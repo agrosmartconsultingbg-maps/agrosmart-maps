@@ -63,6 +63,7 @@ export default function AdminPage() {
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [menu, setMenu] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   const selected = clients.find((client) => client.id === selectedId);
@@ -287,17 +288,25 @@ export default function AdminPage() {
   return (
     <main className="min-h-screen">
       <OfflineBanner />
-      <header className="fixed inset-x-0 top-0 z-[600] flex h-12 items-center bg-[#e8b923] px-2 text-white lg:hidden">
+      <header className="safe-top fixed inset-x-0 top-0 z-[600] flex h-12 items-center bg-[#e8b923] px-2 text-white lg:hidden">
         <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
         <h1 className="flex-1 truncate text-center text-lg">{selected?.name ?? "Карта"}</h1>
         <button className="px-2 text-sm" type="button" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
       </header>
-      <div className="fixed inset-x-0 bottom-0 top-12 lg:hidden">
-        {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} /> : null}
+      <div className="fixed inset-x-0 bottom-0 top-12 lg:hidden" style={{ "--sheet": selectedBlock ? "7.5rem" : "0px" } as React.CSSProperties}>
+        {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={(field) => { setSelectedBlock(field); setSheetOpen(false); }} onChanged={() => void loadFields(selectedId)} /> : null}
         {selectedBlock ? (
-          <div className="absolute inset-x-0 bottom-0 z-[550] max-h-[55%] overflow-auto rounded-t-2xl bg-white shadow-2xl">
-            <div className="sticky top-0 flex justify-center bg-white py-2"><span className="h-1 w-10 rounded bg-black/20" /></div>
-            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
+          <div className={`safe-bottom absolute inset-x-0 bottom-0 z-[550] overflow-hidden rounded-t-2xl bg-white shadow-2xl ${sheetOpen ? "h-[72%]" : "h-28"}`}>
+            <button className="flex w-full flex-col items-center px-3 py-2" type="button" onClick={() => setSheetOpen((value) => !value)}>
+              <span className="h-1 w-10 rounded bg-black/20" />
+              <span className="mt-1 w-full truncate text-center text-sm">{selectedBlock.name} · {selectedBlock.areaDka ?? "?"} дка</span>
+              <span className="text-xs text-black/40">{sheetOpen ? "Свий" : "Отвори обработките"}</span>
+            </button>
+            {sheetOpen ? (
+              <div className="h-[calc(100%-3.5rem)] overflow-auto">
+                <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => { setSelectedBlock(null); setSheetOpen(false); }} onSaved={() => { void load(); void loadFields(selectedId); }} />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

@@ -469,19 +469,19 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
         <OperationPick value={item?.operation_type} />
         <div className="grid grid-cols-2 gap-2">
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item?.product ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="norm" placeholder="Доза" defaultValue={item?.norm ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="bbch" placeholder="Фаза BBCH" defaultValue={item?.bbch ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="area" placeholder="Площ дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="season" placeholder="Сезон" defaultValue={item?.season ?? cropSeason} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="yield" placeholder="Добив кг/дка" defaultValue={item?.yield_kg ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="phi" placeholder="Карантина дни" defaultValue={item?.phi_days ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="water" placeholder="Поливане мм" defaultValue={item?.water_mm ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item?.product ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="norm" placeholder="Доза" defaultValue={item?.norm ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="bbch" placeholder="Фаза BBCH" defaultValue={item?.bbch ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="area" placeholder="Площ дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="season" placeholder="Сезон" defaultValue={item?.season ?? cropSeason} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="yield" placeholder="Добив кг/дка" defaultValue={item?.yield_kg ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="phi" placeholder="Карантина дни" defaultValue={item?.phi_days ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="water" placeholder="Поливане мм" defaultValue={item?.water_mm ?? ""} />
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="wind" placeholder="Вятър" defaultValue={item?.wind ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="temp" placeholder="°C" defaultValue={item?.temp_c ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="humidity" placeholder="Влажност %" defaultValue={item?.humidity ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="wind" placeholder="Вятър" defaultValue={item?.wind ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="temp" placeholder="°C" defaultValue={item?.temp_c ?? ""} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="humidity" placeholder="Влажност %" defaultValue={item?.humidity ?? ""} />
         </div>
         <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="notes" placeholder="Бележка" defaultValue={item?.notes ?? ""} rows={2} />
       </>
@@ -511,7 +511,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   const harvestBlocked = harvestAfter ? harvestAfter >= today() : false;
 
   return (
-    <aside className="flex h-auto max-h-[32rem] flex-col overflow-hidden rounded-lg border border-black/10 bg-white sm:h-[32rem]">
+    <aside className="flex h-auto flex-col overflow-hidden bg-white lg:h-[32rem] lg:max-h-[32rem] lg:rounded-lg lg:border lg:border-black/10">
       <div className="flex items-start justify-between gap-3 border-b border-black/10 px-4 py-3">
         <div className="min-w-0 flex-1">
           <form className="flex gap-2" onSubmit={saveLocalName}>
@@ -550,11 +550,11 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
         <form className="grid grid-cols-2 gap-2" onSubmit={saveCrop}>
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" placeholder="Култура" value={crop} onChange={(e) => setCrop(e.target.value)} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" placeholder="Сезон" value={cropSeason} onChange={(e) => setCropSeason(e.target.value)} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} />
-          <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" type="date" value={sowingDate} onChange={(e) => setSowingDate(e.target.value)} />
-          <input className="col-span-2 min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" placeholder="Предшественик" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Култура" value={crop} onChange={(e) => setCrop(e.target.value)} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Сезон" value={cropSeason} onChange={(e) => setCropSeason(e.target.value)} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" type="date" value={sowingDate} onChange={(e) => setSowingDate(e.target.value)} />
+          <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Предшественик" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} />
           <button className="col-span-2 rounded bg-[#234237] px-3 py-1 text-sm text-white" disabled={busy}>Запиши културата</button>
         </form>
         <section>
@@ -644,11 +644,11 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
           <h3 className="text-sm">Нов почвен анализ</h3>
           <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={today()} required />
           <div className="grid grid-cols-3 gap-2">
-            <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="ph" placeholder="pH" />
-            <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="n" placeholder="N" />
-            <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="p" placeholder="P" />
-            <input className="min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="k" placeholder="K" />
-            <input className="col-span-2 min-w-0 rounded border border-black/10 px-1.5 py-1 text-xs placeholder:text-xs" name="organic" placeholder="Органично" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="ph" placeholder="pH" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="n" placeholder="N" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="p" placeholder="P" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="k" placeholder="K" />
+            <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="organic" placeholder="Органично" />
           </div>
           <FilePick name="pdf" accept="application/pdf" label="Качи PDF" hint="почвен анализ" />
           <button className="rounded bg-[#234237] px-3 py-1 text-sm text-white" type="submit" disabled={busy}>Запиши</button>

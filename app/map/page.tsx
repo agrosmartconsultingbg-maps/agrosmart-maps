@@ -48,6 +48,7 @@ export default function MapPage() {
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
   const matches = filtered.features.slice(0, 8);
   const groups = activity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
@@ -193,17 +194,25 @@ export default function MapPage() {
   return (
     <main className="min-h-screen">
       <OfflineBanner />
-      <header className="fixed inset-x-0 top-0 z-[600] flex h-12 items-center bg-[#e8b923] px-2 text-white lg:hidden">
+      <header className="safe-top fixed inset-x-0 top-0 z-[600] flex h-12 items-center bg-[#e8b923] px-2 text-white lg:hidden">
         <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
         <h1 className="flex-1 text-center text-lg">Карта</h1>
         <button className="px-2 text-sm" type="button" onClick={() => void signOut()}>Изход</button>
       </header>
-      <div className="fixed inset-x-0 bottom-0 top-12 lg:hidden">
-        {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} /> : null}
+      <div className="fixed inset-x-0 bottom-0 top-12 lg:hidden" style={{ "--sheet": selected ? "7.5rem" : "0px" } as React.CSSProperties}>
+        {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={(field) => { setSelected(field); setSheetOpen(false); }} onChanged={() => void loadFields()} /> : null}
         {selected ? (
-          <div className="absolute inset-x-0 bottom-0 z-[550] max-h-[55%] overflow-auto rounded-t-2xl bg-white shadow-2xl">
-            <div className="sticky top-0 flex justify-center bg-white py-2"><span className="h-1 w-10 rounded bg-black/20" /></div>
-            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); }} />
+          <div className={`safe-bottom absolute inset-x-0 bottom-0 z-[550] overflow-hidden rounded-t-2xl bg-white shadow-2xl ${sheetOpen ? "h-[72%]" : "h-28"}`}>
+            <button className="flex w-full flex-col items-center px-3 py-2" type="button" onClick={() => setSheetOpen((value) => !value)}>
+              <span className="h-1 w-10 rounded bg-black/20" />
+              <span className="mt-1 w-full truncate text-center text-sm">{selected.name} · {selected.areaDka ?? "?"} дка</span>
+              <span className="text-xs text-black/40">{sheetOpen ? "Свий" : "Отвори обработките"}</span>
+            </button>
+            {sheetOpen ? (
+              <div className="h-[calc(100%-3.5rem)] overflow-auto">
+                <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => { setSelected(null); setSheetOpen(false); }} onSaved={() => { void loadActivity(); void loadFields(); }} />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

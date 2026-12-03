@@ -724,7 +724,7 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
             <button className="grid h-11 w-11 place-items-center rounded-full bg-white text-lg shadow" type="button" onClick={() => map.current?.locate({ setView: true, maxZoom: 17 })}>⌖</button>
             <button className="grid h-11 w-11 place-items-center rounded-full bg-white text-lg shadow" type="button" onClick={startDraw}>▢</button>
           </div>
-          <button className="absolute bottom-24 left-3 z-[500] grid h-14 w-14 place-items-center rounded-full bg-[#e8b923] text-3xl text-white shadow" type="button" onClick={startDraw}>+</button>
+          <button className="absolute bottom-[calc(6rem+var(--sheet,0px)+env(safe-area-inset-bottom))] left-3 z-[500] grid h-14 w-14 place-items-center rounded-full bg-[#e8b923] text-3xl text-white shadow" type="button" onClick={startDraw}>+</button>
           <div className="absolute right-3 top-16 z-[500] flex flex-col gap-2">
             <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => { if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] }); }}>◎</button>
             <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomIn()}>+</button>

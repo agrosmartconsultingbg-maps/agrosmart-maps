@@ -25,7 +25,7 @@ export function FieldFilters({ query, crop, year, crops, years, onQuery, onCrop,
       <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={year} onChange={(e) => onYear(e.target.value)}>
         {years.map((item) => <option key={item} value={item}>{item}</option>)}
       </select>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm" type="button" onClick={onNewYear}>Нова година</button>
         <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm text-red-700" type="button" onClick={onDeleteYear} disabled={!year}>Изтрий година</button>
         <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm" type="button" onClick={onExportYear} disabled={!year}>Експорт година</button>

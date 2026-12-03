@@ -13,3 +13,11 @@ body {
   color: var(--ink);
   font-family: Georgia, "Times New Roman", serif;
 }
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
