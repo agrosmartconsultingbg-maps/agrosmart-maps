@@ -363,11 +363,34 @@ export default function AdminPage() {
                 <input className="w-full rounded border border-black/10 px-3 py-2 text-base" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
                 <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
               </form>
-              <div className="flex flex-wrap gap-3 text-sm">
-                <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
-                <button className="underline" type="button" onClick={() => void exportReport()}>Отчет</button>
-                <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий стопанство</button>
+              <div className="flex flex-wrap gap-2 text-sm">
+                <button className="rounded border border-black/10 px-3 py-2" type="button" onClick={() => void renameFarm()}>Преименувай</button>
+                <button className="rounded bg-[#234237] px-3 py-2 text-white" type="button" onClick={() => void exportReport()}>Отчет</button>
+                <button className="rounded border border-red-200 px-3 py-2 text-red-700" type="button" onClick={() => void removeFarm()}>Изтрий стопанство</button>
               </div>
+              <section>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm">История</h2>
+                  <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
+                </div>
+                {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+                {Object.entries(showAll ? activity.reduce<Record<string, ActivityRow[]>>((acc, item) => { const key = dayLabel(item.created_at); acc[key] = acc[key] ?? []; acc[key].push(item); return acc; }, {}) : groups).map(([day, items]) => (
+                  <section key={day} className="mt-3">
+                    <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
+                    <ul className="mt-1 divide-y divide-black/5">
+                      {items.map((item) => (
+                        <li key={item.id} className="py-2 text-sm">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <div className="font-medium">{item.who}</div>
+                            <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                          </div>
+                          <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </section>
               <ZipUpload onLoaded={async (result) => {
                 if (!confirm("Новият файл обновява нивите със същото име. Ниви, които ги няма в файла, се трият заедно с историята. Продължи?")) return;
                 setFields(result);
@@ -411,6 +434,7 @@ export default function AdminPage() {
               ) : null}
               {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
               {error ? <p className="text-sm text-red-700">{error}</p> : null}
+              <p className="text-xs text-black/50">За икона на началния екран: на iPhone Сподели → Добави към началния екран. На Android менюто на браузъра → Добави към началния екран.</p>
             </div>
             )}
           </div>

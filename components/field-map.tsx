@@ -8,7 +8,7 @@ import { online, queueJob } from "@/lib/offline";
 type FieldHit = { id: string; name: string; areaDka: number | null; localName: string | null };
 type Overlap = { id: string; name: string; area_dka: number; overlap_dka: number };
 type Point = { lat: number; lng: number };
-type Mode = "view" | "draw" | "edit" | "poi";
+type Mode = "view" | "draw" | "edit" | "poi" | "measure";
 type Poi = { id: string; field_id: string; kind: string; label: string | null; lat: number; lng: number };
 const KINDS = ["Камък", "Проблемна зона", "Вход", "Друго"];
 
@@ -110,6 +110,25 @@ function edgeLength(a: Point, b: Point) {
   return Math.hypot(b.lng - a.lng, b.lat - a.lat);
 }
 
+function metersBetween(a: Point, b: Point) {
+  const earth = 6371000;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * earth * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function pathMeters(points: Point[]) {
+  return points.slice(1).reduce((sum, point, index) => sum + metersBetween(points[index], point), 0);
+}
+
+function formatDistance(meters: number) {
+  if (meters < 1000) return `${Math.round(meters)} м`;
+  return `${(meters / 1000).toFixed(2)} км`;
+}
+
 function withMidpoints(points: Point[]) {
   if (points.length < 3) return points;
   const lengths = points.map((point, index) => edgeLength(point, points[(index + 1) % points.length]));
@@ -199,6 +218,7 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
   const [canUndo, setCanUndo] = useState(false);
   const [canRestore, setCanRestore] = useState(false);
   const [tools, setTools] = useState(false);
+  const [distance, setDistance] = useState(0);
 
   useEffect(() => { modeRef.current = mode; }, [mode]);
 
@@ -318,9 +338,10 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
     if (!ready || !map.current) return;
     const current = map.current;
     function onClick(event: { latlng: { lat: number; lng: number } }) {
-      if (modeRef.current === "draw") {
+      if (modeRef.current === "draw" || modeRef.current === "measure") {
         remember();
         const next = [...pointsRef.current, { lat: event.latlng.lat, lng: event.latlng.lng }];
+        if (modeRef.current === "measure") setDistance(pathMeters(next));
         void paintDraft(next, false);
         return;
       }
@@ -409,7 +430,21 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
     const previous = historyRef.current.pop();
     setCanUndo(historyRef.current.length > 0);
     if (!previous) return;
+    if (modeRef.current === "measure") setDistance(pathMeters(previous));
     void paintDraft(previous, modeRef.current === "edit");
+  }
+
+  function startMeasure() {
+    clearDraft();
+    historyRef.current = [];
+    setCanUndo(false);
+    pointsRef.current = [];
+    setPointCount(0);
+    setDistance(0);
+    setChoices([]);
+    setOverlaps([]);
+    setNote("Кликай точките. Дължината се пише отгоре.");
+    setMode("measure");
   }
 
   function startDraw() {
@@ -681,10 +716,10 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
     <div className={tall ? "relative h-full" : "relative"}>
       {tall && mode !== "view" ? (
         <div className="absolute left-0 right-0 top-0 z-[500] flex items-center justify-between bg-white/95 px-3 py-2 text-sm shadow">
-          <div className="text-xs">{mode === "draw" ? "Нова нива" : mode === "poi" ? "Точка" : "Граници"}{mode === "poi" ? "" : ` · ${pointCount} точки`}</div>
+          <div className="text-xs">{mode === "draw" ? "Нова нива" : mode === "poi" ? "Точка" : mode === "measure" ? `Разстояние · ${formatDistance(distance)}` : "Граници"}{mode === "poi" || mode === "measure" ? "" : ` · ${pointCount} точки`}</div>
           <div className="flex gap-2">
             {canUndo ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={undo}>Назад</button> : null}
-            {mode !== "poi" ? <button className="rounded bg-[#e8b923] px-2 py-1 text-xs" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
+            {mode === "draw" || mode === "edit" ? <button className="rounded bg-[#e8b923] px-2 py-1 text-xs" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={cancel}>✕</button>
           </div>
         </div>
@@ -693,6 +728,7 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
         {mode === "view" ? (
           <>
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startDraw}>Нова нива</button>
+            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startMeasure}>Разстояние</button>
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startEdit}>Граници</button> : null}
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startPoi}>Точка</button> : null}
             {canRestore ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={() => void restoreGeom()}>Върни границите</button> : null}
@@ -702,7 +738,7 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
           </>
         ) : (
           <>
-            {mode !== "poi" ? <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white shadow" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
+            {mode !== "poi" && mode !== "measure" ? <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white shadow" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
             {canUndo ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={undo}>Назад</button> : null}
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={cancel}>Откажи</button>
           </>
@@ -716,7 +752,8 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
           </div>
           {tools && mode === "view" ? (
             <div className="absolute left-16 top-28 z-[500] flex w-44 flex-col gap-1 rounded-lg bg-white p-2 text-sm shadow">
-              {!highlightId ? <p className="px-3 py-1 text-xs text-black/50">Първо кликни нива.</p> : null}
+              <button className="rounded px-3 py-2 text-left" type="button" onClick={() => { startMeasure(); setTools(false); }}>Разстояние</button>
+              {!highlightId ? <p className="px-3 py-1 text-xs text-black/50">За останалите: кликни нива.</p> : null}
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId} onClick={() => { startEdit(); setTools(false); }}>Граници</button>
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId} onClick={() => { startPoi(); setTools(false); }}>Точка</button>
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void cutOut(); setTools(false); }}>Изрежи</button>
@@ -732,6 +769,9 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
             <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomOut()}>−</button>
           </div>
         </>
+      ) : null}
+      {mode === "measure" && !tall ? (
+        <div className="absolute left-14 top-12 z-[500] rounded bg-white px-2 py-1 text-sm shadow">{formatDistance(distance)}</div>
       ) : null}
       {note ? <p className="absolute bottom-3 left-14 z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow">{note}</p> : null}
       <div ref={host} className={tall ? "h-full w-full" : "h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]"} />

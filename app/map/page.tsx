@@ -47,6 +47,7 @@ export default function MapPage() {
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
+  const [menuTab, setMenuTab] = useState<"fields" | "farm">("fields");
   const [mobile, setMobile] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
@@ -219,10 +220,17 @@ export default function MapPage() {
       {menu ? (
         <div className="fixed inset-0 z-[700] bg-black/40 lg:hidden" onClick={() => setMenu(false)}>
           <div className="h-full w-[min(20rem,100vw)] overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-center justify-between bg-[#e8b923] px-3 py-3 text-white">
-              <h2>Ниви</h2>
-              <button type="button" onClick={() => setMenu(false)}>✕</button>
+            <div className="sticky top-0 z-10 bg-[#e8b923] text-white">
+              <div className="flex items-center justify-between px-3 py-3">
+                <h2>Ниви</h2>
+                <button type="button" onClick={() => setMenu(false)}>✕</button>
+              </div>
+              <div className="flex">
+                <button className={`flex-1 py-2 text-sm ${menuTab === "fields" ? "bg-white text-black" : ""}`} type="button" onClick={() => setMenuTab("fields")}>Ниви</button>
+                <button className={`flex-1 py-2 text-sm ${menuTab === "farm" ? "bg-white text-black" : ""}`} type="button" onClick={() => setMenuTab("farm")}>Записи</button>
+              </div>
             </div>
+            {menuTab === "fields" ? (
             <div className="space-y-3 p-3">
               <FieldFilters hideActions query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(clientId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
               <ul className="divide-y divide-black/10">
@@ -250,6 +258,32 @@ export default function MapPage() {
                 </div>
               </details>
             </div>
+            ) : (
+            <div className="space-y-4 p-3">
+              <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void exportReport()}>Отчет за стопанството</button>
+              <section>
+                <h2 className="text-sm">История на стопанството</h2>
+                {activity.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+                {Object.entries(groups).map(([day, items]) => (
+                  <section key={day} className="mt-3">
+                    <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
+                    <ul className="mt-1 divide-y divide-black/5">
+                      {items.map((item) => (
+                        <li key={item.id} className="py-2 text-sm">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <div className="font-medium">{item.who}</div>
+                            <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                          </div>
+                          <div className="text-black/70">{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </section>
+              <p className="text-xs text-black/50">За икона на началния екран: на iPhone Сподели → Добави към началния екран. На Android менюто на браузъра → Добави към началния екран.</p>
+            </div>
+            )}
           </div>
         </div>
       ) : null}
