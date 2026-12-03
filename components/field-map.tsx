@@ -323,7 +323,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
 
   return (
     <div className="relative">
-      <div className="absolute left-3 top-3 z-[500] flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
+      <div className="absolute left-14 top-3 z-[500] flex max-w-[calc(100%-4.5rem)] flex-wrap gap-2">
         {mode === "view" ? (
           <>
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startDraw}>Нова нива</button>
@@ -337,7 +337,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
           </>
         )}
       </div>
-      {note ? <p className="absolute bottom-3 left-3 z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow">{note}</p> : null}
+      {note ? <p className="absolute bottom-3 left-14 z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow">{note}</p> : null}
       <div ref={host} className="h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]" />
       {choices.length > 1 && mode === "view" ? (
         <div className="absolute right-3 top-3 z-[500] w-56 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
