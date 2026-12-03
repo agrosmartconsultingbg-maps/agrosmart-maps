@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
@@ -63,6 +63,33 @@ type Props = {
   onClose: () => void;
   onSaved?: () => void;
 };
+
+
+function FilePick({ name, accept, multiple, label, hint }: { name: string; accept: string; multiple?: boolean; label: string; hint: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [names, setNames] = useState<string[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
+
+  function choose(event: FormEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    setNames(files.map((file) => file.name));
+    setPreviews(files.filter((file) => file.type.startsWith("image/")).map((file) => URL.createObjectURL(file)));
+    event.currentTarget.blur();
+  }
+
+  return (
+    <div className="space-y-2">
+      <button className="rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={() => input.current?.click()}>{label}</button>
+      <span className="ml-2 text-xs text-black/50">{names.length > 0 ? names.join(", ") : hint}</span>
+      <input ref={input} className="hidden" name={name} type="file" accept={accept} multiple={multiple} onChange={choose} />
+      {previews.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {previews.map((src) => <img key={src} className="h-16 w-16 rounded object-cover" src={src} alt="" />)}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -551,7 +578,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
                     <input className="w-full rounded border border-black/10 px-2 py-1" name="date" type="date" defaultValue={item.visit_date} required />
                     <textarea className="w-full rounded border border-black/10 px-2 py-1" name="observation" defaultValue={item.observation ?? ""} rows={2} />
                     <textarea className="w-full rounded border border-black/10 px-2 py-1" name="recommendation" defaultValue={item.recommendation ?? ""} rows={2} />
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-black/70"><span className="rounded border border-black/10 px-2 py-1">Качи снимки</span><span>снимки от огледа</span><input className="sr-only" name="photos" type="file" accept="image/*" multiple /></label>
+                    <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
                     <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white">Запази</button>
                   </form>
                 ) : (
@@ -590,7 +617,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
             <input className="rounded border border-black/10 px-2 py-1 text-sm" name="k" placeholder="K" />
             <input className="col-span-2 rounded border border-black/10 px-2 py-1 text-sm" name="organic" placeholder="Органично" />
           </div>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-black/70"><span className="rounded border border-black/10 px-2 py-1">Качи PDF</span><span>почвен анализ</span><input className="sr-only" name="pdf" type="file" accept="application/pdf" /></label>
+          <FilePick name="pdf" accept="application/pdf" label="Качи PDF" hint="почвен анализ" />
           <button className="rounded bg-[#234237] px-3 py-1 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
         </form>
         <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addVisit}>
@@ -598,7 +625,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
           <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={today()} required />
           <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="observation" placeholder="Наблюдение" rows={2} />
           <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="recommendation" placeholder="Препоръка" rows={2} />
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-black/70"><span className="rounded border border-black/10 px-2 py-1">Качи снимки</span><span>снимки от огледа</span><input className="sr-only" name="photos" type="file" accept="image/*" multiple /></label>
+          <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
           <button className="rounded bg-[#234237] px-3 py-1 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
         </form>
       </div>
