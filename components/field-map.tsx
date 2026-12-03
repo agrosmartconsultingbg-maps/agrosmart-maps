@@ -84,6 +84,18 @@ function simplify(points: Point[], max = 80) {
   return kept;
 }
 
+function withMidpoints(points: Point[]) {
+  if (points.length === 0 || points.length > 40) return points;
+  const next: Point[] = [];
+  for (let index = 0; index < points.length; index += 1) {
+    const a = points[index];
+    const b = points[(index + 1) % points.length];
+    next.push(a);
+    next.push({ lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 });
+  }
+  return next;
+}
+
 function nearestEdge(points: Point[], at: Point) {
   let best = 0;
   let bestDist = Infinity;
@@ -351,7 +363,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     const feature = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
     if (!feature) return;
     const ring = outerRing(feature);
-    const next = simplify(ring);
+    const next = withMidpoints(simplify(ring));
     setChoices([]);
     setOverlaps([]);
     setNote(ring.length > next.length ? `Оставих ${next.length} точки. Кликни ръба, за да добавиш още.` : "Мърдай точките. Кликни ръба, за да добавиш точка.");
