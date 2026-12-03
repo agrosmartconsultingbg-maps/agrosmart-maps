@@ -421,7 +421,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
         <div className="grid grid-cols-3 gap-2">
           <input className="rounded border border-black/10 px-2 py-1 text-sm" name="wind" placeholder="Вятър" defaultValue={item?.wind ?? ""} />
           <input className="rounded border border-black/10 px-2 py-1 text-sm" name="temp" placeholder="°C" defaultValue={item?.temp_c ?? ""} />
-          <input className="rounded border border-black/10 px-2 py-1 text-sm" name="humidity" placeholder="%" defaultValue={item?.humidity ?? ""} />
+          <input className="rounded border border-black/10 px-2 py-1 text-sm" name="humidity" placeholder="Влажност %" defaultValue={item?.humidity ?? ""} />
         </div>
         <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="notes" placeholder="Бележка" defaultValue={item?.notes ?? ""} rows={2} />
       </>
@@ -454,22 +454,23 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
     <aside className="flex h-auto max-h-[32rem] flex-col overflow-hidden rounded-lg border border-black/10 bg-white sm:h-[32rem]">
       <div className="flex items-start justify-between gap-3 border-b border-black/10 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg">{name}</h2>
-          <p className="text-sm text-black/60">{areaDka != null ? `${areaDka} дка` : "Без площ"}</p>
-          {harvestAfter ? (
-            <p className={harvestBlocked ? "text-sm text-red-700" : "text-sm text-[#234237]"}>
-              {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
-            </p>
-          ) : null}
-          <form className="mt-2 flex gap-2" onSubmit={saveLocalName}>
+          <form className="flex gap-2" onSubmit={saveLocalName}>
             <input
-              className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm"
+              className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-base"
               placeholder="Твое име"
               value={localName}
               onChange={(event) => setLocalName(event.target.value)}
             />
             <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Запиши</button>
           </form>
+          <h2 className="mt-2 text-lg">{localName || name}</h2>
+          {localName ? <p className="text-xs text-black/40">от файла: {name}</p> : null}
+          <p className="text-sm text-black/60">{areaDka != null ? `${areaDka} дка` : "Без площ"}</p>
+          {harvestAfter ? (
+            <p className={harvestBlocked ? "text-sm text-red-700" : "text-sm text-[#234237]"}>
+              {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
+            </p>
+          ) : null}
           <div className="mt-2 flex items-center gap-1">
             {COLORS.map((item) => (
               <button

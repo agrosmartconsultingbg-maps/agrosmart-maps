@@ -99,6 +99,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [pointCount, setPointCount] = useState(0);
+  const [hover, setHover] = useState<{ x: number; y: number; name: string; area: string; crop: string } | null>(null);
 
   useEffect(() => { modeRef.current = mode; }, [mode]);
 
@@ -188,8 +189,25 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
       }
       setChoices(hits);
     }
+    function onMove(event: { latlng: { lat: number; lng: number }; containerPoint: { x: number; y: number } }) {
+      if (modeRef.current !== "view" || !data) { setHover(null); return; }
+      const hit = data.features
+        .filter((feature) => featureContains(feature, event.latlng.lat, event.latlng.lng))
+        .sort((left, right) => Number(left.properties?.area_dka ?? 0) - Number(right.properties?.area_dka ?? 0))[0];
+      if (!hit) { setHover(null); return; }
+      setHover({
+        x: event.containerPoint.x,
+        y: event.containerPoint.y,
+        name: String(hit.properties?.local_name || hit.properties?.block_name || "Блок"),
+        area: hit.properties?.area_dka == null ? "" : `${hit.properties.area_dka} дка`,
+        crop: String(hit.properties?.crop || ""),
+      });
+    }
+    function onLeave() { setHover(null); }
     current.on("click", onClick);
-    return () => { current.off("click", onClick); };
+    current.on("mousemove", onMove);
+    current.on("mouseout", onLeave);
+    return () => { current.off("click", onClick); current.off("mousemove", onMove); current.off("mouseout", onLeave); };
   }, [data, ready, onSelect]);
 
   useEffect(() => {
@@ -361,6 +379,12 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
       </div>
       {note ? <p className="absolute bottom-3 left-14 z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow">{note}</p> : null}
       <div ref={host} className="h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]" />
+      {hover && mode === "view" ? (
+        <div className="pointer-events-none absolute z-[500] rounded bg-white/95 px-2 py-1 text-xs shadow" style={{ left: hover.x + 12, top: hover.y + 12 }}>
+          <div className="font-medium">{hover.name}</div>
+          <div className="text-black/60">{[hover.area, hover.crop].filter(Boolean).join(" · ")}</div>
+        </div>
+      ) : null}
       {overlaps.length > 0 ? (
         <div className="absolute right-3 top-3 z-[500] w-60 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
           <div className="mb-1 flex items-center justify-between">
