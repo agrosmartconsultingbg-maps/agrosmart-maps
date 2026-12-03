@@ -183,6 +183,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   const partsRef = useRef<Point[][]>([]);
   const historyRef = useRef<Point[][]>([]);
   const lastGeom = useRef<{ id: string; points: Point[] } | null>(null);
+  const cutSnapshot = useRef<{ id: string; geojson: GeoJSON.Geometry }[]>([]);
   const poiLayer = useRef<{ remove: () => void }[]>([]);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>("view");
@@ -521,6 +522,39 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     onChanged?.();
   }
 
+  function snapshotCut(ids: string[]) {
+    cutSnapshot.current = (data?.features ?? [])
+      .filter((feature) => ids.includes(String(feature.properties?.field_id ?? feature.id ?? "")))
+      .map((feature) => ({ id: String(feature.properties?.field_id ?? feature.id ?? ""), geojson: feature.geometry as GeoJSON.Geometry }))
+      .filter((item) => item.id && item.geojson);
+    setCanRestore(cutSnapshot.current.length > 0);
+  }
+
+  async function undoCut() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setBusy(true);
+    if (cutSnapshot.current.length > 0) {
+      for (const item of cutSnapshot.current) {
+        const { error } = await supabase.rpc("update_field_geom", { p_field_id: item.id, p_geojson: item.geojson });
+        if (error) { setBusy(false); setNote(error.message); return; }
+      }
+      cutSnapshot.current = [];
+      setCanRestore(false);
+      setBusy(false);
+      setNote("Изрязването е върнато.");
+      onChanged?.();
+      return;
+    }
+    if (!highlightId) { setBusy(false); setNote("Кликни нивата, която изряза, и пак Назад."); return; }
+    if (!confirm("Да върна тази нива в блоковете, от които е изрязана?")) { setBusy(false); return; }
+    const { data: count, error } = await supabase.rpc("undo_cut", { p_inner_id: highlightId });
+    setBusy(false);
+    if (error) { setNote(error.message); return; }
+    setNote(count ? `Върнах в ${count} блока.` : "Няма какво да върна. Кликни изрязаната нива.");
+    onChanged?.();
+  }
+
   async function cutOut() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !highlightId) return;
@@ -538,6 +572,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !highlightId || overlaps.length === 0) return;
     if (!confirm(`Да изрежа тази нива от ${overlaps.length} застъпени блока? Декарите няма да се броят два пъти.`)) return;
+    snapshotCut(overlaps.map((item) => item.id));
     setBusy(true);
     const { data: count, error } = await supabase.rpc("cut_from_all", { p_inner_id: highlightId });
     setBusy(false);
@@ -552,6 +587,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     if (!supabase || !highlightId) return;
     const inner = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
     if (!confirm(`Да махна ${inner?.properties?.block_name ?? "тази нива"} от ${outer.name}? Декарите няма да се броят два пъти.`)) return;
+    snapshotCut([outer.id]);
     setBusy(true);
     const { data: area, error } = await supabase.rpc("cut_field", { p_outer_id: outer.id, p_inner_id: highlightId });
     setBusy(false);
@@ -641,6 +677,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startPoi}>Точка</button> : null}
             {canRestore ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={() => void restoreGeom()}>Върни границите</button> : null}
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
+            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" disabled={busy} onClick={() => void undoCut()}>Назад</button>
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs text-red-700 shadow" type="button" disabled={busy} onClick={() => void removeField()}>Изтрий</button> : null}
           </>
         ) : (
