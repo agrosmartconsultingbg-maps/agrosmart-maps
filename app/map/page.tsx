@@ -14,6 +14,7 @@ type ActivityRow = {
   summary: string;
   who: string;
   block: string | null;
+  client_id?: string | null;
 };
 
 function dayLabel(value: string) {
@@ -32,8 +33,12 @@ export default function MapPage() {
   const [ready, setReady] = useState(false);
   const [fields, setFields] = useState<FieldCollection | null>(null);
   const [selected, setSelected] = useState<SelectedField | null>(null);
+  const [query, setQuery] = useState("");
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [error, setError] = useState("");
+  const matches = (fields?.geojson.features ?? []).filter((feature) =>
+    String(feature.properties?.block_name ?? "").toLowerCase().includes(query.trim().toLowerCase()),
+  ).slice(0, 8);
   const groups = activity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
     acc[key] = acc[key] ?? [];
@@ -86,30 +91,63 @@ export default function MapPage() {
     router.replace("/");
   }
 
+  async function downloadReport() {
+    const supabase = getSupabaseBrowserClient();
+    const clientId = activity[0]?.client_id;
+    if (!supabase || !clientId) return;
+    const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: clientId });
+    if (reportError) { setError(reportError.message); return; }
+    const rows = (data ?? []) as Record<string, string | number | null>[];
+    const headers = ["вид", "блок", "дка", "култура", "сезон", "дата", "описание", "препарат", "норма", "бележка", "кой"];
+    const keys = ["kind", "block", "area_dka", "crop", "crop_season", "event_date", "detail", "product", "norm", "notes", "who"];
+    const lines = [headers.join(","), ...rows.map((row) => keys.map((key) => `"${String(row[key] ?? "").replace(/"/g, """)}"`.replace("""", '""')).join(","))];
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "otchet.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (!ready) return <main className="p-6 text-sm">Зареждам...</main>;
 
   return (
     <main className="min-h-screen">
-      <header className="flex items-center justify-between border-b border-black/10 px-6 py-4">
+      <header className="flex items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6">
         <div>
           <p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Агро Смарт Консултинг</p>
           <h1 className="mt-1 text-2xl">Моите ниви</h1>
         </div>
-        <button className="text-sm underline" onClick={() => void signOut()}>Изход</button>
+        <div className="flex gap-3">
+          <button className="text-sm underline" onClick={() => void downloadReport()}>Отчет</button>
+          <button className="text-sm underline" onClick={() => void signOut()}>Изход</button>
+        </div>
       </header>
-      <section className="space-y-4 p-6">
+      <section className="space-y-4 p-4 sm:p-6">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
+        <div className="relative">
+          <input className="w-full rounded border border-black/10 bg-white px-3 py-2 text-sm" placeholder="Търси блок" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {query && matches.length > 0 ? (
+            <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">
+              {matches.map((feature) => {
+                const id = String(feature.properties?.field_id ?? feature.id ?? "");
+                return (
+                  <li key={id}>
+                    <button className="w-full px-3 py-2 text-left hover:bg-black/5" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setQuery(""); }}>
+                      {String(feature.properties?.block_name)} · {String(feature.properties?.area_dka ?? "")} дка
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
         <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
-          <FieldMap data={fields?.geojson ?? null} onSelect={setSelected} />
+          <FieldMap data={fields?.geojson ?? null} highlightId={selected?.id} onSelect={setSelected} />
           {selected ? (
-            <FieldHistoryPanel
-              fieldId={selected.id}
-              name={selected.name}
-              areaDka={selected.areaDka}
-              onClose={() => setSelected(null)}
-              onSaved={() => void loadActivity()}
-            />
+            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} onClose={() => setSelected(null)} onSaved={() => void loadActivity()} />
           ) : (
             <p className="text-sm text-black/50">Кликни блок, за да видиш историята.</p>
           )}
