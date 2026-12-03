@@ -3,6 +3,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
+const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
+
 const OPERATIONS = [
   "Почвообработка",
   "Сеитба",
@@ -102,6 +104,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
   const [variety, setVariety] = useState("");
   const [sowingDate, setSowingDate] = useState("");
   const [localName, setLocalName] = useState("");
+  const [color, setColor] = useState("#c4a35a");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,6 +128,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
       variety: string | null;
       sowing_date: string | null;
       local_name: string | null;
+      color: string | null;
       client_id: string;
     };
     setTreatments(history.treatments ?? []);
@@ -136,6 +140,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
     setVariety(history.variety ?? "");
     setSowingDate(history.sowing_date ?? "");
     setLocalName(history.local_name ?? "");
+    setColor(history.color || "#c4a35a");
     setClientId(history.client_id ?? "");
     const paths = (history.visits ?? []).flatMap((visit) => visit.photos ?? []);
     if (paths.length > 0) {
@@ -191,6 +196,19 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
     setBusy(false);
     if (saveError) { setError(saveError.message); return; }
     setDone("Името е записано.");
+    onSaved?.();
+  }
+
+  async function saveColor(next: string) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setColor(next);
+    const { error: saveError } = await supabase.rpc("set_field_color", {
+      p_field_id: fieldId,
+      p_color: next,
+    });
+    if (saveError) { setError(saveError.message); return; }
+    setDone("Цветът е записан.");
     onSaved?.();
   }
 
@@ -452,6 +470,18 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
             />
             <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Запиши</button>
           </form>
+          <div className="mt-2 flex items-center gap-1">
+            {COLORS.map((item) => (
+              <button
+                key={item}
+                className="h-5 w-5 rounded-full border border-black/20"
+                style={{ background: item, outline: color === item ? "2px solid #111" : "none" }}
+                type="button"
+                onClick={() => void saveColor(item)}
+              />
+            ))}
+            <input className="h-5 w-8" type="color" value={color} onChange={(event) => void saveColor(event.target.value)} />
+          </div>
         </div>
         <button className="text-sm underline" type="button" onClick={onClose}>Затвори</button>
       </div>

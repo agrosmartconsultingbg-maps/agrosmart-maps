@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
+import { FieldFilters } from "@/components/field-filters";
 import { ZipUpload } from "@/components/zip-upload";
 import { downloadReport } from "@/lib/report";
+import { filterFields, uniqueValues } from "@/lib/field-filter";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -48,6 +50,8 @@ export default function AdminPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [query, setQuery] = useState("");
+  const [crop, setCrop] = useState("");
+  const [year, setYear] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -58,9 +62,8 @@ export default function AdminPage() {
   const selected = clients.find((client) => client.id === selectedId);
   const people = accounts.filter((account) => account.client_id === selectedId);
   const farmActivity = activity.filter((item) => !selectedId || item.client_id === selectedId);
-  const matches = (fields?.geojson.features ?? [])
-    .filter((feature) => String(feature.properties?.block_name ?? "").toLowerCase().includes(query.trim().toLowerCase()))
-    .slice(0, 8);
+  const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
+  const matches = filtered.features.slice(0, 8);
   const groups = farmActivity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
     acc[key] = acc[key] ?? [];
@@ -272,7 +275,16 @@ export default function AdminPage() {
         </div>
         <div className="space-y-4">
           <div className="relative">
-            <input className="w-full rounded border border-black/10 bg-white px-3 py-2 text-sm" placeholder="Търси блок" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <FieldFilters
+              query={query}
+              crop={crop}
+              year={year}
+              crops={uniqueValues(fields?.geojson ?? null, "crop")}
+              years={uniqueValues(fields?.geojson ?? null, "crop_season")}
+              onQuery={setQuery}
+              onCrop={setCrop}
+              onYear={setYear}
+            />
             {query && matches.length > 0 ? (
               <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">
                 {matches.map((feature) => {
@@ -289,9 +301,9 @@ export default function AdminPage() {
             ) : null}
           </div>
           <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
-            <FieldMap data={fields?.geojson ?? null} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} />
+            <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} />
             {selectedBlock ? (
-              <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} onClose={() => setSelectedBlock(null)} onSaved={() => void load()} />
+              <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
             ) : (
               <p className="hidden text-sm text-black/50 xl:block">Кликни блок, за да видиш обработките.</p>
             )}
