@@ -93,13 +93,12 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   const pointsRef = useRef<Point[]>([]);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>("view");
-  const [points, setPoints] = useState<Point[]>([]);
   const [choices, setChoices] = useState<FieldHit[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [pointCount, setPointCount] = useState(0);
 
   useEffect(() => { modeRef.current = mode; }, [mode]);
-  useEffect(() => { pointsRef.current = points; }, [points]);
 
   function clearDraft() {
     draftLine.current?.remove();
@@ -114,21 +113,29 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     if (!map.current) return;
     const L = await import("leaflet");
     clearDraft();
+    pointsRef.current = next;
+    setPointCount(next.length);
     if (next.length === 0) return;
     if (closed && next.length >= 3) {
       draftPoly.current = L.polygon(next, { color: "#8a1c1c", weight: 2, fillOpacity: 0.2 }).addTo(map.current);
     } else {
       draftLine.current = L.polyline(next, { color: "#8a1c1c", weight: 2 }).addTo(map.current);
     }
+    const icon = L.divIcon({
+      className: "",
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+      html: '<div style="width:14px;height:14px;border:2px solid #8a1c1c;border-radius:50%;background:#fff"></div>',
+    });
     handles.current = next.map((point, index) => {
-      const marker = L.circleMarker(point, { radius: 6, color: "#8a1c1c", fillColor: "#fff", fillOpacity: 1, weight: 2 });
+      const marker = L.marker(point, { icon, draggable: closed });
       marker.addTo(map.current!);
       if (closed) {
         marker.on("drag", () => {
           const moved = marker.getLatLng();
           const updated = pointsRef.current.map((item, itemIndex) => itemIndex === index ? { lat: moved.lat, lng: moved.lng } : item);
           pointsRef.current = updated;
-          setPoints(updated);
+          draftPoly.current?.setLatLngs(updated);
         });
       }
       return marker;
@@ -163,8 +170,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     function onClick(event: { latlng: { lat: number; lng: number } }) {
       if (modeRef.current === "draw") {
         const next = [...pointsRef.current, { lat: event.latlng.lat, lng: event.latlng.lng }];
-        pointsRef.current = next;
-        setPoints(next);
+        void paintDraft(next, false);
         return;
       }
       if (modeRef.current === "edit") return;
@@ -183,11 +189,6 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     current.on("click", onClick);
     return () => { current.off("click", onClick); };
   }, [data, ready, onSelect]);
-
-  useEffect(() => {
-    if (mode === "view") return;
-    void paintDraft(points, mode === "edit");
-  }, [points, mode, ready]);
 
   useEffect(() => {
     if (!ready || !map.current) return;
@@ -233,9 +234,10 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
 
   function startDraw() {
     clearDraft();
+    pointsRef.current = [];
+    setPointCount(0);
     setChoices([]);
     setNote("Кликай точките по границата. Поне 3.");
-    setPoints([]);
     setMode("draw");
   }
 
@@ -246,27 +248,29 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     const next = simplify(ring);
     setChoices([]);
     setNote(ring.length > next.length ? `Опростих от ${ring.length} на ${next.length} точки, за да се местят.` : "Мърдай точките.");
-    setPoints(next);
     setMode("edit");
+    void paintDraft(next, true);
   }
 
   function cancel() {
     clearDraft();
-    setPoints([]);
+    pointsRef.current = [];
+    setPointCount(0);
     setNote("");
     setMode("view");
   }
 
   async function saveDrawn() {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase || !clientId || points.length < 3) return;
+    const current = pointsRef.current;
+    if (!supabase || !clientId || current.length < 3) return;
     const name = prompt("Име на новата нива");
     if (!name) return;
     setBusy(true);
     const { data: newId, error } = await supabase.rpc("create_field", {
       p_client_id: clientId,
       p_name: name,
-      p_geojson: toPolygon(points),
+      p_geojson: toPolygon(current),
     });
     setBusy(false);
     if (error) { setNote(error.message); return; }
@@ -277,11 +281,12 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
 
   async function saveEdited() {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase || !highlightId || points.length < 3) return;
+    const current = pointsRef.current;
+    if (!supabase || !highlightId || current.length < 3) return;
     setBusy(true);
     const { data: area, error } = await supabase.rpc("update_field_geom", {
       p_field_id: highlightId,
-      p_geojson: toPolygon(points),
+      p_geojson: toPolygon(current),
     });
     setBusy(false);
     if (error) { setNote(error.message); return; }
@@ -298,7 +303,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
       .filter((feature) => String(feature.properties?.field_id ?? feature.id ?? "") !== highlightId)
       .filter((feature) => {
         const hit = asHit(inner);
-        return featureContains(feature, outerRing(inner)[0]?.lat ?? 0, outerRing(inner)[0]?.lng ?? 0) || (hit.areaDka != null && Number(feature.properties?.area_dka ?? 0) > hit.areaDka);
+        return featureContains(feature, outerRing(inner)[0]?.lat ?? 0, outerRing(inner)[0]?.lng ?? 0) || (hit.areaDka != null && Number(feature.properties?.area_dka ?? 0) > (hit.areaDka ?? 0));
       })
       .map(asHit)
       .slice(0, 8);
@@ -327,7 +332,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
           </>
         ) : (
           <>
-            <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white shadow" type="button" disabled={busy || points.length < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button>
+            <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white shadow" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button>
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={cancel}>Откажи</button>
           </>
         )}
