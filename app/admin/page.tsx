@@ -224,9 +224,18 @@ export default function AdminPage() {
     const admin = getSupabaseBrowserClient();
     if (!admin || !selectedId) return;
     setBusy(true); setError(""); setDone("");
-    const { error: createError } = await admin.functions.invoke("create-account", { body: { client_id: selectedId, email, password, label } });
+    const { data: created, error: createError } = await admin.functions.invoke("create-account", { body: { client_id: selectedId, email, password, label } });
     setBusy(false);
-    if (createError) { setError(createError.message); return; }
+    if (createError) {
+      let message = createError.message;
+      const context = (createError as { context?: { json?: () => Promise<{ error?: string }> } }).context;
+      if (context?.json) {
+        const body = await context.json().catch(() => null);
+        if (body?.error) message = body.error;
+      }
+      setError((created as { error?: string } | null)?.error || message);
+      return;
+    }
     setDone(`Профил за ${selected?.name ?? "стопанството"}: ${email}`);
     setLabel(""); setEmail(""); setPassword("");
     await load();
