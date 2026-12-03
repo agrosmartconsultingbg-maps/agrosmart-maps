@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { Map as LeafletMap } from "leaflet";
+import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap } from "leaflet";
 
-export function FieldMap() {
+type Props = {
+  data: GeoJSON.FeatureCollection | null;
+};
+
+export function FieldMap({ data }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
+  const layer = useRef<LeafletGeoJSON | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,6 +37,43 @@ export function FieldMap() {
       map.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function draw() {
+      if (!map.current) return;
+      const L = await import("leaflet");
+      if (cancelled || !map.current) return;
+
+      layer.current?.remove();
+      layer.current = null;
+      if (!data || data.features.length === 0) return;
+
+      layer.current = L.geoJSON(data, {
+        style: {
+          color: "#234237",
+          weight: 2,
+          fillColor: "#c4a35a",
+          fillOpacity: 0.35,
+        },
+        onEachFeature(feature, featureLayer) {
+          const name = feature.properties?.block_name ?? "Блок";
+          const area = feature.properties?.area_dka;
+          featureLayer.bindPopup(
+            `<strong>${name}</strong>${area ? `<br>${area} дка` : ""}`,
+          );
+        },
+      }).addTo(map.current);
+
+      map.current.fitBounds(layer.current.getBounds(), { padding: [24, 24] });
+    }
+
+    void draw();
+    return () => {
+      cancelled = true;
+    };
+  }, [data]);
 
   return <div ref={host} className="h-[32rem] w-full rounded-lg border border-black/10" />;
 }

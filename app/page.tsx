@@ -1,6 +1,13 @@
+"use client";
+
+import { useState } from "react";
 import { FieldMap } from "@/components/field-map";
+import { ZipUpload } from "@/components/zip-upload";
+import type { FieldCollection } from "@/types/fields";
 
 export default function HomePage() {
+  const [fields, setFields] = useState<FieldCollection | null>(null);
+
   return (
     <main className="min-h-screen">
       <header className="border-b border-black/10 px-6 py-4">
@@ -9,8 +16,9 @@ export default function HomePage() {
         </p>
         <h1 className="mt-1 text-2xl">Карта на полета</h1>
       </header>
-      <section className="p-6">
-        <FieldMap />
+      <section className="grid gap-6 p-6 lg:grid-cols-[22rem_1fr]">
+        <ZipUpload onLoaded={setFields} />
+        <FieldMap data={fields?.geojson ?? null} />
       </section>
     </main>
   );
