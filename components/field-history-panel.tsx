@@ -6,10 +6,10 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
 
 const MENU = [
-  { name: "Почвообработка", items: ["Оран", "Дискуване", "Култивиране", "Фрезоване", "Чизелуване", "Валиране", "Брануване", "Заравняване", "Окопаване"] },
-  { name: "Торене", items: ["Предсеитбено", "Основно торене", "Подхранване", "Коригиращо торене", "Оборска тор", "Варуване"] },
-  { name: "Пръскане", items: ["Хербицид", "Фунгицид", "Инсектицид", "Листна тор", "Растежен регулатор", "Десикант", "Третиране на семе", "Друг вид"] },
-  { name: "Други", items: ["Сеитба", "Подсяване", "Поливане", "Косене", "Жътва", "Прибиране", "Друго"] },
+  { name: "Почвообработка", items: ["Оран", "Дискуване", "Култивиране", "Фрезоване", "Валиране", "Брануване", "Окопаване", "Сеитба"] },
+  { name: "Торене", items: ["Предсеитбено", "Основно торене", "Корегиращо торене", "Оборска тор", "Варуване"] },
+  { name: "Пръскане", items: ["Хербицид", "Фунгицид", "Инсектицид", "Листна тор", "Растежен регулатор", "Десикант", "Третиране на семена", "Друг вид"] },
+  { name: "Други", items: ["Поливане", "Жътва", "Косене", "Балиране", "Друго"] },
 ];
 
 function splitOperation(value?: string) {
@@ -22,25 +22,29 @@ function splitOperation(value?: string) {
 
 function OperationPick({ value }: { value?: string }) {
   const start = splitOperation(value);
-  const [group, setGroup] = useState(start.group);
-  const [item, setItem] = useState(start.item);
-  const current = MENU.find((entry) => entry.name === group) ?? MENU[0];
+  const [group, setGroup] = useState(value ? start.group : "");
+  const [item, setItem] = useState(value ? start.item : "");
+  const current = MENU.find((entry) => entry.name === group);
 
   function chooseGroup(next: string) {
-    const found = MENU.find((entry) => entry.name === next) ?? MENU[0];
+    const found = MENU.find((entry) => entry.name === next);
+    if (!found) return;
     setGroup(found.name);
     setItem(found.items[0]);
   }
 
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <select className="rounded border border-black/10 px-2 py-1 text-sm" value={group} onChange={(event) => chooseGroup(event.target.value)}>
+    <div className="space-y-2">
+      <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" value={group} onChange={(event) => chooseGroup(event.target.value)}>
+        <option value="">Избери обработка</option>
         {MENU.map((entry, index) => <option key={entry.name} value={entry.name}>{index + 1}. {entry.name}</option>)}
       </select>
-      <select className="rounded border border-black/10 px-2 py-1 text-sm" value={item} onChange={(event) => setItem(event.target.value)}>
-        {current.items.map((name) => <option key={name}>{name}</option>)}
-      </select>
-      <input type="hidden" name="operation" value={`${group} · ${item}`} />
+      {current ? (
+        <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" value={item} onChange={(event) => setItem(event.target.value)}>
+          {current.items.map((name) => <option key={name}>{name}</option>)}
+        </select>
+      ) : null}
+      <input type="hidden" name="operation" value={group && item ? `${group} · ${item}` : ""} />
     </div>
   );
 }
