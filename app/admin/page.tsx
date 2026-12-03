@@ -11,6 +11,28 @@ import type { FieldCollection } from "@/types/fields";
 type SelectedField = { id: string; name: string; areaDka: number | null };
 type ClientRow = { id: string; name: string; village: string | null };
 type AccountRow = { client_id: string; user_id: string; email: string | null; label: string | null };
+type ActivityRow = {
+  id: string;
+  created_at: string;
+  action: string;
+  summary: string;
+  who: string;
+  email: string | null;
+  farm: string | null;
+  client_id: string | null;
+  block: string | null;
+};
+
+function dayLabel(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  const same = (left: Date, right: Date) => left.toDateString() === right.toDateString();
+  if (same(date, today)) return "Днес";
+  if (same(date, yesterday)) return "Вчера";
+  return date.toLocaleDateString("bg-BG");
+}
 
 export default function AdminPage() {
   const router = useRouter();
@@ -28,10 +50,18 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [selectedBlock, setSelectedBlock] = useState<SelectedField | null>(null);
-  const [activity, setActivity] = useState<{ id: string; created_at: string; who: string; email: string | null; farm: string | null; summary: string }[]>([]);
+  const [activity, setActivity] = useState<ActivityRow[]>([]);
+  const [showAll, setShowAll] = useState(false);
 
   const selected = clients.find((client) => client.id === selectedId);
   const people = accounts.filter((account) => account.client_id === selectedId);
+  const farmActivity = activity.filter((item) => !selectedId || item.client_id === selectedId);
+  const groups = farmActivity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
+    const key = dayLabel(item.created_at);
+    acc[key] = acc[key] ?? [];
+    acc[key].push(item);
+    return acc;
+  }, {});
 
   async function load() {
     const supabase = getSupabaseBrowserClient();
@@ -46,7 +76,7 @@ export default function AdminPage() {
     setClients(rows);
     setSelectedId((current) => current || rows[0]?.id || "");
     setAccounts((accountsRes.data ?? []) as AccountRow[]);
-    setActivity((activityRes.data ?? []) as typeof activity);
+    setActivity((activityRes.data ?? []) as ActivityRow[]);
   }
 
   async function loadFields(id: string) {
@@ -145,7 +175,7 @@ export default function AdminPage() {
             <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
           </form>
           <label className="block text-sm">Стопанство
-            <select className="mt-1 w-full rounded border border-black/10 bg-white px-3 py-2" value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+            <select className="mt-1 w-full rounded border border-black/10 bg-white px-3 py-2" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); }}>
               {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
             </select>
           </label>
@@ -197,18 +227,28 @@ export default function AdminPage() {
           {selectedBlock ? (
             <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} onClose={() => setSelectedBlock(null)} onSaved={() => void load()} />
           ) : (
-            <div className="rounded-lg border border-black/10 bg-white/70 p-3">
-              <h2 className="text-sm">Последни записи</h2>
-              {activity.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
-              <ul className="mt-2 space-y-2">
-                {activity.map((item) => (
-                  <li key={item.id} className="text-sm">
-                    <div className="font-medium">{item.who}{item.email ? ` · ${item.email}` : ""}</div>
-                    <div className="text-black/70">{item.farm ? `${item.farm}: ` : ""}{item.summary}</div>
-                    <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleString("bg-BG")}</div>
-                  </li>
-                ))}
-              </ul>
+            <div className="max-h-[32rem] overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm">Записи за {selected?.name ?? "стопанството"}</h2>
+                <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
+              </div>
+              {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+              {Object.entries(showAll ? activity.reduce<Record<string, ActivityRow[]>>((acc, item) => { const key = dayLabel(item.created_at); acc[key] = acc[key] ?? []; acc[key].push(item); return acc; }, {}) : groups).map(([day, items]) => (
+                <section key={day} className="mt-3">
+                  <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
+                  <ul className="mt-1 divide-y divide-black/5">
+                    {items.map((item) => (
+                      <li key={item.id} className="py-2 text-sm">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <div className="font-medium">{item.who}</div>
+                          <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                        </div>
+                        <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
             </div>
           )}
         </div>
