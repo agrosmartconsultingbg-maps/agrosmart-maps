@@ -175,7 +175,7 @@ export default function AdminPage() {
             <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
           </form>
           <label className="block text-sm">Стопанство
-            <select className="mt-1 w-full rounded border border-black/10 bg-white px-3 py-2" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); }}>
+            <select className="mt-1 w-full rounded border border-black/10 bg-white px-3 py-2" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
               {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
             </select>
           </label>
@@ -223,34 +223,37 @@ export default function AdminPage() {
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
         </div>
         <div className="space-y-4">
-          <FieldMap data={fields?.geojson ?? null} onSelect={setSelectedBlock} />
-          {selectedBlock ? (
-            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} onClose={() => setSelectedBlock(null)} onSaved={() => void load()} />
-          ) : (
-            <div className="max-h-[32rem] overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm">Записи за {selected?.name ?? "стопанството"}</h2>
-                <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
-              </div>
-              {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
-              {Object.entries(showAll ? activity.reduce<Record<string, ActivityRow[]>>((acc, item) => { const key = dayLabel(item.created_at); acc[key] = acc[key] ?? []; acc[key].push(item); return acc; }, {}) : groups).map(([day, items]) => (
-                <section key={day} className="mt-3">
-                  <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
-                  <ul className="mt-1 divide-y divide-black/5">
-                    {items.map((item) => (
-                      <li key={item.id} className="py-2 text-sm">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <div className="font-medium">{item.who}</div>
-                          <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
-                        </div>
-                        <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
+          <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+            <FieldMap data={fields?.geojson ?? null} onSelect={setSelectedBlock} />
+            {selectedBlock ? (
+              <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} onClose={() => setSelectedBlock(null)} onSaved={() => void load()} />
+            ) : (
+              <p className="hidden text-sm text-black/50 xl:block">Кликни блок, за да видиш обработките.</p>
+            )}
+          </div>
+          <div className="max-h-80 overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm">Записи за {selected?.name ?? "стопанството"}</h2>
+              <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
             </div>
-          )}
+            {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+            {Object.entries(showAll ? activity.reduce<Record<string, ActivityRow[]>>((acc, item) => { const key = dayLabel(item.created_at); acc[key] = acc[key] ?? []; acc[key].push(item); return acc; }, {}) : groups).map(([day, items]) => (
+              <section key={day} className="mt-3">
+                <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
+                <ul className="mt-1 divide-y divide-black/5">
+                  {items.map((item) => (
+                    <li key={item.id} className="py-2 text-sm">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <div className="font-medium">{item.who}</div>
+                        <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                      </div>
+                      <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
         </div>
       </section>
     </main>
