@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
+import { NewClientForm } from "@/components/new-client-form";
 import { ZipUpload } from "@/components/zip-upload";
 import type { FieldCollection } from "@/types/fields";
 
@@ -95,6 +96,7 @@ export default function MapPage() {
       </header>
       <section className="grid gap-6 p-6 lg:grid-cols-[22rem_1fr]">
         <div className="space-y-4">
+          <NewClientForm onCreated={() => void loadClients()} />
           <label className="block text-sm">
             Клиент
             <select
