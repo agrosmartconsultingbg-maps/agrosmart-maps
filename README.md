@@ -1,23 +1,23 @@
 # Агро Смарт Консултинг — карта на полета
 
-Хранилище за приложението на Агро Смарт Консултинг България ЕООД.
+Next.js (App Router) + TypeScript + Tailwind + Leaflet + Supabase.
 
-## База
+## Старт
 
-Схемата е в `supabase/schema.sql`. Пуска се веднъж в SQL Editor на проекта `agrosmartconsultingbg-maps`.
-
-След регистрация на админа:
-
-```sql
-update public.profiles
-set role = 'admin'
-where email = 'agrosmartconsultingbg@gmail.com';
+```bash
+cp .env.example .env.local
+npm install
+npm run dev
 ```
+
+В `.env.local` сложи anon ключа от Supabase → Project Settings → API.
 
 ## Структура
 
-- `profiles` — акаунти (admin / client)
-- `clients` — стопанства
-- `fields` — полета с полигон (PostGIS)
-- `treatments` — обработки и снимки на клиента
-- `visits` — огледи, само за админ
+- `app` — страници и layout
+- `components` — картата
+- `lib/supabase` — клиент
+- `types` — типове на таблиците
+- `supabase/schema.sql` — схемата на базата
+
+Бизнес логика още няма.
