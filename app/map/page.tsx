@@ -34,6 +34,7 @@ export default function MapPage() {
   const [ready, setReady] = useState(false);
   const [fields, setFields] = useState<FieldCollection | null>(null);
   const [selected, setSelected] = useState<SelectedField | null>(null);
+  const [clientId, setClientId] = useState("");
   const [query, setQuery] = useState("");
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [error, setError] = useState("");
@@ -46,6 +47,26 @@ export default function MapPage() {
     acc[key].push(item);
     return acc;
   }, {});
+
+  async function loadFields() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { data: collection, error: loadError } = await supabase.rpc("my_fields_geojson");
+    if (loadError) { setError(loadError.message); return; }
+    const geojson = collection as GeoJSON.FeatureCollection;
+    setFields({
+      geojson,
+      blocks: geojson.features.map((feature) => ({
+        name: String(feature.properties?.block_name ?? "Блок"),
+        areaDka: Number(feature.properties?.area_dka ?? 0),
+      })),
+    });
+    setSelected((current) => {
+      if (!current) return current;
+      const feature = geojson.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === current.id);
+      return feature ? { ...current, areaDka: Number(feature.properties?.area_dka ?? current.areaDka) } : current;
+    });
+  }
 
   async function loadActivity() {
     const supabase = getSupabaseBrowserClient();
@@ -70,18 +91,10 @@ export default function MapPage() {
         router.replace("/admin");
         return;
       }
-      const { data: collection, error: loadError } = await supabase.rpc("my_fields_geojson");
-      if (loadError) setError(loadError.message);
-      else {
-        const geojson = collection as GeoJSON.FeatureCollection;
-        setFields({
-          geojson,
-          blocks: geojson.features.map((feature) => ({
-            name: String(feature.properties?.block_name ?? "Блок"),
-            areaDka: Number(feature.properties?.area_dka ?? 0),
-          })),
-        });
-      }
+      const { data: clients } = await supabase.rpc("my_clients");
+      const first = ((clients ?? []) as { id: string }[])[0];
+      if (first) setClientId(first.id);
+      await loadFields();
       await loadActivity();
       setReady(true);
     });
@@ -94,9 +107,9 @@ export default function MapPage() {
 
   async function exportReport() {
     const supabase = getSupabaseBrowserClient();
-    const clientId = activity[0]?.client_id;
-    if (!supabase || !clientId) return;
-    const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: clientId });
+    const reportClient = clientId || activity[0]?.client_id;
+    if (!supabase || !reportClient) return;
+    const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: reportClient });
     if (reportError) {
       setError(reportError.message);
       return;
@@ -139,7 +152,7 @@ export default function MapPage() {
           ) : null}
         </div>
         <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
-          <FieldMap data={fields?.geojson ?? null} highlightId={selected?.id} onSelect={setSelected} />
+          <FieldMap data={fields?.geojson ?? null} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} />
           {selected ? (
             <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} onClose={() => setSelected(null)} onSaved={() => void loadActivity()} />
           ) : (
