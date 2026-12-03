@@ -173,7 +173,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   async function load() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const { data, error: loadError } = await supabase.rpc("field_history", { p_field_id: fieldId });
+    const { data, error: loadError } = await supabase.rpc("field_history", { p_field_id: fieldId, p_season: season || null });
     if (loadError) {
       setError(loadError.message);
       return;
@@ -229,7 +229,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
 
   useEffect(() => {
     void load();
-  }, [fieldId]);
+  }, [fieldId, season]);
 
   async function uploadFiles(files: FileList | null, bucket: string) {
     const supabase = getSupabaseBrowserClient();
@@ -371,6 +371,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         p_observation: String(values.get("observation") ?? ""),
         p_recommendation: String(values.get("recommendation") ?? ""),
         p_photos: uploaded,
+        p_season: season || cropSeason,
       });
       setBusy(false);
       if (saveError) { setError(saveError.message); return; }
