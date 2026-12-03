@@ -62,6 +62,7 @@ export default function AdminPage() {
   const [selectedBlock, setSelectedBlock] = useState<SelectedField | null>(null);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [menu, setMenu] = useState(false);
+  const [menuTab, setMenuTab] = useState<"fields" | "farm">("fields");
   const [mobile, setMobile] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -312,13 +313,20 @@ export default function AdminPage() {
       </div>
       {menu ? (
         <div className="fixed inset-0 z-[700] bg-black/40 lg:hidden" onClick={() => setMenu(false)}>
-          <div className="h-full w-80 overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-center justify-between bg-[#e8b923] px-3 py-3 text-white">
-              <h2>Ниви</h2>
-              <button type="button" onClick={() => setMenu(false)}>✕</button>
+          <div className="h-full w-[min(20rem,100%)] overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
+            <div className="sticky top-0 z-10 bg-[#e8b923] text-white">
+              <div className="flex items-center justify-between px-3 py-3">
+                <h2>{selected?.name ?? "Стопанство"}</h2>
+                <button type="button" onClick={() => setMenu(false)}>✕</button>
+              </div>
+              <div className="flex">
+                <button className={`flex-1 py-2 text-sm ${menuTab === "fields" ? "bg-white text-black" : ""}`} type="button" onClick={() => setMenuTab("fields")}>Ниви</button>
+                <button className={`flex-1 py-2 text-sm ${menuTab === "farm" ? "bg-white text-black" : ""}`} type="button" onClick={() => setMenuTab("farm")}>Стопанство</button>
+              </div>
             </div>
+            {menuTab === "fields" ? (
             <div className="space-y-3 p-3">
-              <select className="w-full rounded border border-black/10 px-3 py-2 text-sm" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
+              <select className="w-full rounded border border-black/10 px-3 py-2 text-base" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
                 {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
               </select>
               <FieldFilters query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(selectedId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
@@ -339,6 +347,64 @@ export default function AdminPage() {
                 })}
               </ul>
             </div>
+            ) : (
+            <div className="space-y-4 p-3">
+              <form className="space-y-2 rounded-lg border border-black/10 p-3" onSubmit={createClient}>
+                <h2 className="text-sm">Ново стопанство</h2>
+                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" placeholder="Име" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
+                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
+                <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
+              </form>
+              <div className="flex flex-wrap gap-3 text-sm">
+                <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
+                <button className="underline" type="button" onClick={() => void exportReport()}>Отчет</button>
+                <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий стопанство</button>
+              </div>
+              <ZipUpload onLoaded={async (result) => {
+                if (!confirm("Новият файл обновява нивите със същото име. Ниви, които ги няма в файла, се трият заедно с историята. Продължи?")) return;
+                setFields(result);
+                const supabase = getSupabaseBrowserClient();
+                if (!supabase || !selectedId) return;
+                const { error: saveError, data } = await supabase.rpc("import_fields", { p_client_id: selectedId, p_features: result.geojson.features, p_replace: true });
+                if (saveError) { setError(saveError.message); return; }
+                setError("");
+                setDone(`Обновени ${data} ниви за ${selected?.name ?? "стопанството"}.`);
+                await loadFields(selectedId);
+              }} />
+              <form className="space-y-2 rounded-lg border border-black/10 p-3" onSubmit={addAccount}>
+                <h2 className="text-sm">Профил за {selected?.name ?? "стопанството"}</h2>
+                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" placeholder="Кой е" value={label} onChange={(e) => setLabel(e.target.value)} />
+                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" type="email" placeholder="Имейл" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" type="text" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+                <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy || !selectedId}>Дай достъп</button>
+              </form>
+              {people.length > 0 ? (
+                <div className="space-y-3 rounded-lg border border-black/10 p-3">
+                  <h2 className="text-sm">Профили</h2>
+                  {people.map((person) => {
+                    const who = person.label || person.email || "профил";
+                    return (
+                      <div key={person.user_id} className="space-y-2 border-t border-black/5 pt-2 first:border-0 first:pt-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 text-sm">
+                            <div className="font-medium">{person.label || "Без име"}</div>
+                            <div className="truncate text-xs text-black/60">{person.email}</div>
+                          </div>
+                          <button className="text-xs text-red-700 underline" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
+                        </div>
+                        <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("password"); void changePassword(person.user_id, String(input ?? "")); event.currentTarget.reset(); }}>
+                          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-base" name="password" placeholder="Нова парола" required minLength={6} />
+                          <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Смени</button>
+                        </form>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+              {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
+              {error ? <p className="text-sm text-red-700">{error}</p> : null}
+            </div>
+            )}
           </div>
         </div>
       ) : null}
