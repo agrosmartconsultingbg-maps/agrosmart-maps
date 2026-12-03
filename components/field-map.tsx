@@ -1,14 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap } from "leaflet";
+import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap, Marker as LeafletMarker, Polygon as LeafletPolygon, Polyline as LeafletPolyline } from "leaflet";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type FieldHit = { id: string; name: string; areaDka: number | null; localName: string | null };
+type Point = { lat: number; lng: number };
+type Mode = "view" | "draw" | "edit";
 
 type Props = {
   data: GeoJSON.FeatureCollection | null;
   highlightId?: string | null;
+  clientId?: string;
   onSelect?: (field: { id: string; name: string; areaDka: number | null }) => void;
+  onChanged?: () => void;
 };
 
 function ringContains(ring: number[][], lat: number, lng: number) {
@@ -49,12 +54,86 @@ function asHit(feature: GeoJSON.Feature): FieldHit {
   };
 }
 
-export function FieldMap({ data, highlightId, onSelect }: Props) {
+function outerRing(feature: GeoJSON.Feature): Point[] {
+  const geometry = feature.geometry;
+  const ring = geometry?.type === "Polygon"
+    ? geometry.coordinates[0]
+    : geometry?.type === "MultiPolygon"
+      ? geometry.coordinates[0]?.[0]
+      : [];
+  const points = (ring ?? []).map(([lng, lat]) => ({ lat, lng }));
+  if (points.length > 1) {
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (first.lat === last.lat && first.lng === last.lng) points.pop();
+  }
+  return points;
+}
+
+function simplify(points: Point[], max = 40) {
+  if (points.length <= max) return points;
+  const step = Math.ceil(points.length / max);
+  return points.filter((_, index) => index % step === 0);
+}
+
+function toPolygon(points: Point[]) {
+  const ring = points.map((point) => [point.lng, point.lat]);
+  ring.push(ring[0]);
+  return { type: "Polygon", coordinates: [ring] };
+}
+
+export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LeafletGeoJSON | null>(null);
+  const draftLine = useRef<LeafletPolyline | null>(null);
+  const draftPoly = useRef<LeafletPolygon | null>(null);
+  const handles = useRef<LeafletMarker[]>([]);
+  const modeRef = useRef<Mode>("view");
+  const pointsRef = useRef<Point[]>([]);
   const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<Mode>("view");
+  const [points, setPoints] = useState<Point[]>([]);
   const [choices, setChoices] = useState<FieldHit[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  useEffect(() => { modeRef.current = mode; }, [mode]);
+  useEffect(() => { pointsRef.current = points; }, [points]);
+
+  function clearDraft() {
+    draftLine.current?.remove();
+    draftPoly.current?.remove();
+    handles.current.forEach((marker) => marker.remove());
+    draftLine.current = null;
+    draftPoly.current = null;
+    handles.current = [];
+  }
+
+  async function paintDraft(next: Point[], closed: boolean) {
+    if (!map.current) return;
+    const L = await import("leaflet");
+    clearDraft();
+    if (next.length === 0) return;
+    if (closed && next.length >= 3) {
+      draftPoly.current = L.polygon(next, { color: "#8a1c1c", weight: 2, fillOpacity: 0.2 }).addTo(map.current);
+    } else {
+      draftLine.current = L.polyline(next, { color: "#8a1c1c", weight: 2 }).addTo(map.current);
+    }
+    handles.current = next.map((point, index) => {
+      const marker = L.circleMarker(point, { radius: 6, color: "#8a1c1c", fillColor: "#fff", fillOpacity: 1, weight: 2 });
+      marker.addTo(map.current!);
+      if (closed) {
+        marker.on("drag", () => {
+          const moved = marker.getLatLng();
+          const updated = pointsRef.current.map((item, itemIndex) => itemIndex === index ? { lat: moved.lat, lng: moved.lng } : item);
+          pointsRef.current = updated;
+          setPoints(updated);
+        });
+      }
+      return marker;
+    });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -71,6 +150,7 @@ export function FieldMap({ data, highlightId, onSelect }: Props) {
     void mount();
     return () => {
       cancelled = true;
+      clearDraft();
       map.current?.remove();
       map.current = null;
       setReady(false);
@@ -81,27 +161,33 @@ export function FieldMap({ data, highlightId, onSelect }: Props) {
     if (!ready || !map.current) return;
     const current = map.current;
     function onClick(event: { latlng: { lat: number; lng: number } }) {
+      if (modeRef.current === "draw") {
+        const next = [...pointsRef.current, { lat: event.latlng.lat, lng: event.latlng.lng }];
+        pointsRef.current = next;
+        setPoints(next);
+        return;
+      }
+      if (modeRef.current === "edit") return;
       if (!data) return;
       const hits = data.features
         .filter((feature) => featureContains(feature, event.latlng.lat, event.latlng.lng))
         .map(asHit)
         .sort((left, right) => (left.areaDka ?? 0) - (right.areaDka ?? 0));
-      if (hits.length === 0) {
+      if (hits.length <= 1) {
         setChoices([]);
-        return;
-      }
-      if (hits.length === 1) {
-        setChoices([]);
-        onSelect?.(hits[0]);
+        if (hits[0]) onSelect?.(hits[0]);
         return;
       }
       setChoices(hits);
     }
     current.on("click", onClick);
-    return () => {
-      current.off("click", onClick);
-    };
+    return () => { current.off("click", onClick); };
   }, [data, ready, onSelect]);
+
+  useEffect(() => {
+    if (mode === "view") return;
+    void paintDraft(points, mode === "edit");
+  }, [points, mode, ready]);
 
   useEffect(() => {
     if (!ready || !map.current) return;
@@ -130,6 +216,7 @@ export function FieldMap({ data, highlightId, onSelect }: Props) {
           };
         },
       }).addTo(map.current);
+      if (modeRef.current !== "view") return;
       const target = highlightId
         ? data.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === highlightId)
         : null;
@@ -141,31 +228,122 @@ export function FieldMap({ data, highlightId, onSelect }: Props) {
       }
     }
     void draw();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [data, ready, highlightId]);
+
+  function startDraw() {
+    clearDraft();
+    setChoices([]);
+    setNote("Кликай точките по границата. Поне 3.");
+    setPoints([]);
+    setMode("draw");
+  }
+
+  function startEdit() {
+    const feature = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
+    if (!feature) return;
+    const ring = outerRing(feature);
+    const next = simplify(ring);
+    setChoices([]);
+    setNote(ring.length > next.length ? `Опростих от ${ring.length} на ${next.length} точки, за да се местят.` : "Мърдай точките.");
+    setPoints(next);
+    setMode("edit");
+  }
+
+  function cancel() {
+    clearDraft();
+    setPoints([]);
+    setNote("");
+    setMode("view");
+  }
+
+  async function saveDrawn() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !clientId || points.length < 3) return;
+    const name = prompt("Име на новата нива");
+    if (!name) return;
+    setBusy(true);
+    const { data: newId, error } = await supabase.rpc("create_field", {
+      p_client_id: clientId,
+      p_name: name,
+      p_geojson: toPolygon(points),
+    });
+    setBusy(false);
+    if (error) { setNote(error.message); return; }
+    cancel();
+    onChanged?.();
+    onSelect?.({ id: String(newId), name, areaDka: null });
+  }
+
+  async function saveEdited() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !highlightId || points.length < 3) return;
+    setBusy(true);
+    const { data: area, error } = await supabase.rpc("update_field_geom", {
+      p_field_id: highlightId,
+      p_geojson: toPolygon(points),
+    });
+    setBusy(false);
+    if (error) { setNote(error.message); return; }
+    cancel();
+    setNote(`Нова площ: ${area} дка`);
+    onChanged?.();
+  }
+
+  async function cutOut() {
+    const supabase = getSupabaseBrowserClient();
+    const inner = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
+    if (!supabase || !inner) return;
+    const overlaps = (data?.features ?? [])
+      .filter((feature) => String(feature.properties?.field_id ?? feature.id ?? "") !== highlightId)
+      .filter((feature) => {
+        const hit = asHit(inner);
+        return featureContains(feature, outerRing(inner)[0]?.lat ?? 0, outerRing(inner)[0]?.lng ?? 0) || (hit.areaDka != null && Number(feature.properties?.area_dka ?? 0) > hit.areaDka);
+      })
+      .map(asHit)
+      .slice(0, 8);
+    if (overlaps.length === 0) { setNote("Няма външна нива за изрязване."); return; }
+    const picked = overlaps.length === 1
+      ? overlaps[0]
+      : overlaps.find((item) => item.name === prompt(`От коя да изрежа? ${overlaps.map((item) => item.name).join(", ")}`, overlaps[0].name));
+    if (!picked) return;
+    if (!confirm(`Да махна ${inner.properties?.block_name} от ${picked.name}? Декарите няма да се броят два пъти.`)) return;
+    setBusy(true);
+    const { data: area, error } = await supabase.rpc("cut_field", { p_outer_id: picked.id, p_inner_id: highlightId });
+    setBusy(false);
+    if (error) { setNote(error.message); return; }
+    setNote(`${picked.name} остана ${area} дка.`);
+    onChanged?.();
+  }
 
   return (
     <div className="relative">
+      <div className="absolute left-3 top-3 z-[500] flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
+        {mode === "view" ? (
+          <>
+            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startDraw}>Нова нива</button>
+            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startEdit}>Граници</button> : null}
+            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={() => void cutOut()}>Изрежи</button> : null}
+          </>
+        ) : (
+          <>
+            <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white shadow" type="button" disabled={busy || points.length < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button>
+            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={cancel}>Откажи</button>
+          </>
+        )}
+      </div>
+      {note ? <p className="absolute bottom-3 left-3 z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow">{note}</p> : null}
       <div ref={host} className="h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]" />
-      {choices.length > 1 ? (
-        <div className="absolute left-3 top-3 z-[500] w-56 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
+      {choices.length > 1 && mode === "view" ? (
+        <div className="absolute right-3 top-3 z-[500] w-56 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
           <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs text-black/60">Коя нива?</span>
+            <span className="text-xs text-black/50">Коя нива?</span>
             <button className="text-xs underline" type="button" onClick={() => setChoices([])}>Затвори</button>
           </div>
           <ul>
             {choices.map((hit) => (
               <li key={hit.id}>
-                <button
-                  className="w-full rounded px-2 py-1 text-left hover:bg-black/5"
-                  type="button"
-                  onClick={() => {
-                    onSelect?.(hit);
-                    setChoices([]);
-                  }}
-                >
+                <button className="w-full rounded px-2 py-1 text-left hover:bg-black/5" type="button" onClick={() => { onSelect?.(hit); setChoices([]); }}>
                   <span className="font-medium">{hit.localName || hit.name}</span>
                   <span className="block text-xs text-black/50">{hit.name} · {hit.areaDka ?? "?"} дка</span>
                 </button>
