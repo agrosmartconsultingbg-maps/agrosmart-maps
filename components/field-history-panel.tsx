@@ -173,6 +173,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   async function load() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
+    if (!fieldId) return;
     const { data, error: loadError } = await supabase.rpc("field_history", { p_field_id: fieldId, p_season: season || null });
     if (loadError) {
       setError(loadError.message);

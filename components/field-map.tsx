@@ -333,7 +333,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
         .sort((left, right) => (left.areaDka ?? 0) - (right.areaDka ?? 0));
       if (hits.length <= 1) {
         setChoices([]);
-        if (hits[0]) onSelect?.(hits[0]);
+        if (hits[0]?.id) onSelect?.(hits[0]);
         return;
       }
       setChoices(hits);
