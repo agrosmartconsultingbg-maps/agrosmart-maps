@@ -58,13 +58,7 @@ function asHit(feature: GeoJSON.Feature): FieldHit {
   };
 }
 
-function outerRing(feature: GeoJSON.Feature): Point[] {
-  const geometry = feature.geometry;
-  const ring = geometry?.type === "Polygon"
-    ? geometry.coordinates[0]
-    : geometry?.type === "MultiPolygon"
-      ? geometry.coordinates[0]?.[0]
-      : [];
+function ringPoints(ring: number[][]): Point[] {
   const points = (ring ?? []).map(([lng, lat]) => ({ lat, lng }));
   if (points.length > 1) {
     const first = points[0];
@@ -74,25 +68,60 @@ function outerRing(feature: GeoJSON.Feature): Point[] {
   return points;
 }
 
+function outerRing(feature: GeoJSON.Feature): Point[] {
+  const geometry = feature.geometry;
+  const ring = geometry?.type === "Polygon"
+    ? geometry.coordinates[0]
+    : geometry?.type === "MultiPolygon"
+      ? geometry.coordinates[0]?.[0]
+      : [];
+  return ringPoints(ring as number[][]);
+}
+
+function allRings(feature: GeoJSON.Feature): Point[][] {
+  const geometry = feature.geometry;
+  if (geometry?.type === "Polygon") return [ringPoints(geometry.coordinates[0] as number[][])];
+  if (geometry?.type === "MultiPolygon") return geometry.coordinates.map((part) => ringPoints(part[0] as number[][])).filter((ring) => ring.length >= 3);
+  return [];
+}
+
+function turn(a: Point, b: Point, c: Point) {
+  const ab = Math.atan2(b.lat - a.lat, b.lng - a.lng);
+  const bc = Math.atan2(c.lat - b.lat, c.lng - b.lng);
+  let delta = Math.abs(bc - ab);
+  if (delta > Math.PI) delta = 2 * Math.PI - delta;
+  return delta;
+}
+
 function simplify(points: Point[], max = 80) {
   if (points.length <= max) return points;
-  const step = Math.ceil(points.length / max);
-  const kept = points.filter((_, index) => index % step === 0);
-  // keep the last point so the closing corner is not lost
-  const last = points[points.length - 1];
-  if (kept[kept.length - 1] !== last) kept.push(last);
-  return kept;
+  const corners = new Set<number>();
+  points.forEach((point, index) => {
+    const prev = points[(index - 1 + points.length) % points.length];
+    const next = points[(index + 1) % points.length];
+    if (turn(prev, point, next) > 0.35) corners.add(index);
+  });
+  const step = Math.ceil(points.length / Math.max(1, max - corners.size));
+  return points.filter((_, index) => corners.has(index) || index % step === 0);
+}
+
+function edgeLength(a: Point, b: Point) {
+  return Math.hypot(b.lng - a.lng, b.lat - a.lat);
 }
 
 function withMidpoints(points: Point[]) {
-  if (points.length === 0 || points.length > 40) return points;
+  if (points.length < 3) return points;
+  const lengths = points.map((point, index) => edgeLength(point, points[(index + 1) % points.length]));
+  const sorted = [...lengths].sort((left, right) => left - right);
+  const typical = sorted[Math.floor(sorted.length / 2)] || 0;
   const next: Point[] = [];
-  for (let index = 0; index < points.length; index += 1) {
-    const a = points[index];
-    const b = points[(index + 1) % points.length];
-    next.push(a);
-    next.push({ lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 });
-  }
+  points.forEach((point, index) => {
+    const end = points[(index + 1) % points.length];
+    next.push(point);
+    if (lengths[index] > typical * 2.5) {
+      next.push({ lat: (point.lat + end.lat) / 2, lng: (point.lng + end.lng) / 2 });
+    }
+  });
   return next;
 }
 
@@ -362,11 +391,11 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   function startEdit() {
     const feature = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
     if (!feature) return;
-    const ring = outerRing(feature);
-    const next = withMidpoints(simplify(ring));
+    const rings = allRings(feature).map((ring) => withMidpoints(simplify(ring)));
+    const next = rings.flat();
     setChoices([]);
     setOverlaps([]);
-    setNote(ring.length > next.length ? `Оставих ${next.length} точки. Кликни ръба, за да добавиш още.` : "Мърдай точките. Кликни ръба, за да добавиш точка.");
+    setNote(rings.length > 1 ? `Блокът е от ${rings.length} парчета. На дългите ръбове сложих точка.` : "Мърдай точките. Кликни ръба, за да добавиш точка.");
     historyRef.current = [];
     setCanUndo(false);
     setMode("edit");
