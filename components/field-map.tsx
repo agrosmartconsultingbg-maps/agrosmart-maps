@@ -211,11 +211,12 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
         style(feature) {
           const id = String(feature?.properties?.field_id ?? feature?.id ?? "");
           const active = highlightId && id === highlightId;
+          const fill = String(feature?.properties?.color || "#c4a35a");
           return {
-            color: active ? "#8a1c1c" : "#234237",
+            color: active ? "#8a1c1c" : fill,
             weight: active ? 4 : 2,
-            fillColor: active ? "#e6c36a" : "#c4a35a",
-            fillOpacity: 0.28,
+            fillColor: fill,
+            fillOpacity: active ? 0.5 : 0.4,
           };
         },
       }).addTo(map.current);

@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
+import { FieldFilters } from "@/components/field-filters";
 import { downloadReport } from "@/lib/report";
+import { filterFields, uniqueValues } from "@/lib/field-filter";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -36,11 +38,12 @@ export default function MapPage() {
   const [selected, setSelected] = useState<SelectedField | null>(null);
   const [clientId, setClientId] = useState("");
   const [query, setQuery] = useState("");
+  const [crop, setCrop] = useState("");
+  const [year, setYear] = useState("");
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [error, setError] = useState("");
-  const matches = (fields?.geojson.features ?? [])
-    .filter((feature) => String(feature.properties?.block_name ?? "").toLowerCase().includes(query.trim().toLowerCase()))
-    .slice(0, 8);
+  const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
+  const matches = filtered.features.slice(0, 8);
   const groups = activity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
     acc[key] = acc[key] ?? [];
@@ -135,7 +138,16 @@ export default function MapPage() {
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
         <div className="relative">
-          <input className="w-full rounded border border-black/10 bg-white px-3 py-2 text-sm" placeholder="Търси блок" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <FieldFilters
+            query={query}
+            crop={crop}
+            year={year}
+            crops={uniqueValues(fields?.geojson ?? null, "crop")}
+            years={uniqueValues(fields?.geojson ?? null, "crop_season")}
+            onQuery={setQuery}
+            onCrop={setCrop}
+            onYear={setYear}
+          />
           {query && matches.length > 0 ? (
             <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">
               {matches.map((feature) => {
@@ -152,9 +164,9 @@ export default function MapPage() {
           ) : null}
         </div>
         <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
-          <FieldMap data={fields?.geojson ?? null} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} />
+          <FieldMap data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} />
           {selected ? (
-            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} onClose={() => setSelected(null)} onSaved={() => void loadActivity()} />
+            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); }} />
           ) : (
             <p className="text-sm text-black/50">Кликни блок, за да видиш историята.</p>
           )}
