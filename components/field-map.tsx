@@ -5,10 +5,11 @@ import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap } from "leaflet";
 
 type Props = {
   data: GeoJSON.FeatureCollection | null;
+  highlightId?: string | null;
   onSelect?: (field: { id: string; name: string; areaDka: number | null }) => void;
 };
 
-export function FieldMap({ data, onSelect }: Props) {
+export function FieldMap({ data, highlightId, onSelect }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LeafletGeoJSON | null>(null);
@@ -46,11 +47,24 @@ export function FieldMap({ data, onSelect }: Props) {
       layer.current = null;
       if (!data || data.features.length === 0) return;
       layer.current = L.geoJSON(data, {
-        style: { color: "#234237", weight: 2, fillColor: "#c4a35a", fillOpacity: 0.35 },
+        style(feature) {
+          const id = String(feature?.properties?.field_id ?? feature?.id ?? "");
+          const active = highlightId && id === highlightId;
+          return {
+            color: active ? "#8a1c1c" : "#234237",
+            weight: active ? 4 : 2,
+            fillColor: active ? "#e6c36a" : "#c4a35a",
+            fillOpacity: 0.35,
+          };
+        },
         onEachFeature(feature, featureLayer) {
           const name = feature.properties?.block_name ?? "Блок";
           const area = feature.properties?.area_dka;
-          featureLayer.bindPopup(`<strong>${name}</strong>${area ? `<br>${area} дка` : ""}`);
+          const crop = feature.properties?.crop;
+          const season = feature.properties?.crop_season;
+          featureLayer.bindPopup(
+            `<strong>${name}</strong>${area ? `<br>${area} дка` : ""}${crop ? `<br>${crop}${season ? ` · ${season}` : ""}` : ""}`,
+          );
           featureLayer.on("click", () => {
             onSelect?.({
               id: String(feature.properties?.field_id ?? feature.id ?? ""),
@@ -60,13 +74,21 @@ export function FieldMap({ data, onSelect }: Props) {
           });
         },
       }).addTo(map.current);
-      map.current.fitBounds(layer.current.getBounds(), { padding: [24, 24] });
+      const target = highlightId
+        ? data.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === highlightId)
+        : null;
+      if (target) {
+        const bounds = L.geoJSON(target).getBounds();
+        if (bounds.isValid()) map.current.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+      } else {
+        map.current.fitBounds(layer.current.getBounds(), { padding: [24, 24] });
+      }
     }
     void draw();
     return () => {
       cancelled = true;
     };
-  }, [data, ready, onSelect]);
+  }, [data, ready, onSelect, highlightId]);
 
-  return <div ref={host} className="h-[32rem] w-full rounded-lg border border-black/10" />;
+  return <div ref={host} className="h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]" />;
 }
