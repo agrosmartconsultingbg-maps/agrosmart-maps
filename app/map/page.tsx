@@ -8,7 +8,8 @@ import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
 import { OfflineBanner } from "@/components/offline-banner";
 import { downloadReport } from "@/lib/report";
-import { filterFields, uniqueValues } from "@/lib/field-filter";
+import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
+import { CropBar } from "@/components/crop-bar";
 import { readCache, saveCache } from "@/lib/offline";
 import type { FieldCollection } from "@/types/fields";
 
@@ -42,6 +43,7 @@ export default function MapPage() {
   const [query, setQuery] = useState("");
   const [crop, setCrop] = useState("");
   const [year, setYear] = useState("");
+  const [extraYears, setExtraYears] = useState<string[]>([]);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [error, setError] = useState("");
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
@@ -53,10 +55,10 @@ export default function MapPage() {
     return acc;
   }, {});
 
-  async function loadFields() {
+  async function loadFields(season = year) {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const { data, error: loadError } = await supabase.rpc("my_fields_geojson");
+    const { data, error: loadError } = await supabase.rpc("my_fields_geojson", { p_season: season || null });
     let geojson = data as GeoJSON.FeatureCollection | null;
     if (loadError || !geojson) {
       const cached = readCache<GeoJSON.FeatureCollection>("my-fields");
@@ -106,12 +108,28 @@ export default function MapPage() {
       }
       const { data: clients } = await supabase.rpc("my_clients");
       const first = ((clients ?? []) as { id: string }[])[0];
-      if (first) setClientId(first.id);
+      if (first) {
+        setClientId(first.id);
+        const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: first.id });
+        setExtraYears(((seasons ?? []) as { season: string }[]).map((item) => item.season));
+      }
       await loadFields();
       await loadActivity();
       setReady(true);
     });
   }, [router]);
+
+  async function createYear() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !clientId) return;
+    const name = prompt("Година за планове", nextSeason([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")]));
+    if (!name) return;
+    const { error: saveError } = await supabase.rpc("add_season", { p_client_id: clientId, p_season: name });
+    if (saveError) { setError(saveError.message); return; }
+    setExtraYears((current) => [...new Set([...current, name])]);
+    setYear(name);
+    await loadFields(name);
+  }
 
   async function signOut() {
     await getSupabaseBrowserClient()?.auth.signOut();
@@ -145,6 +163,7 @@ export default function MapPage() {
           <button className="text-sm underline" onClick={() => void signOut()}>Изход</button>
         </div>
       </header>
+      <CropBar data={filtered} />
       <section className="space-y-4 p-4 sm:p-6">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
@@ -154,10 +173,11 @@ export default function MapPage() {
             crop={crop}
             year={year}
             crops={uniqueValues(fields?.geojson ?? null, "crop")}
-            years={uniqueValues(fields?.geojson ?? null, "crop_season")}
+            years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()}
             onQuery={setQuery}
             onCrop={setCrop}
-            onYear={setYear}
+            onYear={(value) => { setYear(value); void loadFields(value); }}
+            onNewYear={() => void createYear()}
           />
           {query && matches.length > 0 ? (
             <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">
@@ -177,7 +197,7 @@ export default function MapPage() {
         <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
           <FieldMap data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} />
           {selected ? (
-            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); }} />
+            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); }} />
           ) : (
             <p className="text-sm text-black/50">Кликни блок, за да видиш историята.</p>
           )}

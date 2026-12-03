@@ -92,6 +92,7 @@ type Props = {
   fieldId: string;
   name: string;
   areaDka: number | null;
+  season?: string;
   onClose: () => void;
   onSaved?: () => void;
 };
@@ -150,7 +151,7 @@ function addDays(date: string, days: number) {
   return next.toISOString().slice(0, 10);
 }
 
-export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: Props) {
+export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onSaved }: Props) {
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [soils, setSoils] = useState<Soil[]>([]);
@@ -194,7 +195,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
     setVisits(history.visits ?? []);
     setSoils(history.soils ?? []);
     setCrop(history.crop ?? "");
-    setCropSeason(history.crop_season ?? "");
+    setCropSeason(season || history.crop_season || "");
     setPreviousCrop(history.previous_crop ?? "");
     setVariety(history.variety ?? "");
     setSowingDate(history.sowing_date ?? "");
@@ -279,7 +280,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, onClose, onSaved }: 
     const { error: saveError } = await supabase.rpc("set_field_crop", {
       p_field_id: fieldId,
       p_crop: crop,
-      p_season: cropSeason,
+      p_season: season || cropSeason,
       p_previous_crop: previousCrop,
       p_variety: variety,
       p_sowing_date: sowingDate || null,

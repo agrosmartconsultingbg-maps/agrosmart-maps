@@ -9,7 +9,8 @@ import { FieldFilters } from "@/components/field-filters";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ZipUpload } from "@/components/zip-upload";
 import { downloadReport } from "@/lib/report";
-import { filterFields, uniqueValues } from "@/lib/field-filter";
+import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
+import { CropBar } from "@/components/crop-bar";
 import { readCache, saveCache } from "@/lib/offline";
 import type { FieldCollection } from "@/types/fields";
 
@@ -54,6 +55,7 @@ export default function AdminPage() {
   const [query, setQuery] = useState("");
   const [crop, setCrop] = useState("");
   const [year, setYear] = useState("");
+  const [extraYears, setExtraYears] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -89,10 +91,24 @@ export default function AdminPage() {
     setActivity((activityRes.data ?? []) as ActivityRow[]);
   }
 
-  async function loadFields(id: string) {
+  async function createYear() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !selectedId) return;
+    const name = prompt("Година за планове", nextSeason([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")]));
+    if (!name) return;
+    const { error: saveError } = await supabase.rpc("add_season", { p_client_id: selectedId, p_season: name });
+    if (saveError) { setError(saveError.message); return; }
+    setExtraYears((current) => [...new Set([...current, name])]);
+    setYear(name);
+    await loadFields(selectedId, name);
+  }
+
+  async function loadFields(id: string, season = year) {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !id) return;
-    const { data, error: loadError } = await supabase.rpc("my_fields_geojson", { p_client_id: id });
+    const { data: seasons } = await supabase.rpc("list_seasons", { p_client_id: id });
+    setExtraYears(((seasons ?? []) as { season: string }[]).map((item) => item.season));
+    const { data, error: loadError } = await supabase.rpc("my_fields_geojson", { p_client_id: id, p_season: season || null });
     let collection = data as GeoJSON.FeatureCollection | null;
     if (loadError || !collection) {
       const cached = readCache<GeoJSON.FeatureCollection>(`fields:${id}`);
@@ -222,6 +238,7 @@ export default function AdminPage() {
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
         <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
       </header>
+      <CropBar data={filtered} />
       <section className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[22rem_1fr]">
         <div className="space-y-4">
           <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={createClient}>
@@ -291,10 +308,11 @@ export default function AdminPage() {
               crop={crop}
               year={year}
               crops={uniqueValues(fields?.geojson ?? null, "crop")}
-              years={uniqueValues(fields?.geojson ?? null, "crop_season")}
+              years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()}
               onQuery={setQuery}
               onCrop={setCrop}
-              onYear={setYear}
+              onYear={(value) => { setYear(value); void loadFields(selectedId, value); }}
+              onNewYear={() => void createYear()}
             />
             {query && matches.length > 0 ? (
               <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">
@@ -314,7 +332,7 @@ export default function AdminPage() {
           <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
             <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} />
             {selectedBlock ? (
-              <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
+              <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
             ) : (
               <p className="hidden text-sm text-black/50 xl:block">Кликни блок, за да видиш обработките.</p>
             )}
