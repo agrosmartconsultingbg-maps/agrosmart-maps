@@ -265,9 +265,16 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
       const L = await import("leaflet");
       await import("leaflet/dist/leaflet.css");
       if (cancelled || !host.current || map.current) return;
-      map.current = L.map(host.current, { center: [42.68, 26.33], zoom: 8 });
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap",
+      map.current = L.map(host.current, { center: [42.68, 26.33], zoom: 8, maxZoom: 19 });
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Tiles &copy; Esri",
+        maxZoom: 19,
+      }).addTo(map.current);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19,
+      }).addTo(map.current);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19,
       }).addTo(map.current);
       setReady(true);
     }
