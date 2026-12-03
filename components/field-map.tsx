@@ -16,6 +16,7 @@ type Props = {
   data: GeoJSON.FeatureCollection | null;
   highlightId?: string | null;
   clientId?: string;
+  tall?: boolean;
   onSelect?: (field: { id: string; name: string; areaDka: number | null } | null) => void;
   onChanged?: () => void;
 };
@@ -170,7 +171,7 @@ function cornerHandles(points: Point[]) {
   return handles.length > 0 ? handles : points.map((_, index) => index);
 }
 
-export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: Props) {
+export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChanged }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LeafletGeoJSON | null>(null);
@@ -265,7 +266,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
       const L = await import("leaflet");
       await import("leaflet/dist/leaflet.css");
       if (cancelled || !host.current || map.current) return;
-      map.current = L.map(host.current, { center: [42.68, 26.33], zoom: 8, maxZoom: 19 });
+      map.current = L.map(host.current, { center: [42.68, 26.33], zoom: 8, maxZoom: 19, zoomControl: false });
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
         attribution: "Tiles &copy; Esri",
         maxZoom: 19,
@@ -277,6 +278,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
         maxZoom: 19,
       }).addTo(map.current);
       setReady(true);
+      setTimeout(() => map.current?.invalidateSize(), 150);
     }
     void mount();
     return () => {
@@ -675,8 +677,29 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   }
 
   return (
-    <div className="relative">
-      <div className="absolute left-14 top-3 z-[500] flex max-w-[calc(100%-4.5rem)] flex-wrap gap-2">
+    <div className={tall ? "relative h-full" : "relative"}>
+      {tall && highlightId && mode === "view" ? (
+        <div className="absolute left-0 right-0 top-0 z-[500] flex items-center justify-between bg-white/95 px-3 py-2 text-sm shadow">
+          <div>
+            <div className="font-medium">{data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId)?.properties?.local_name || data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId)?.properties?.block_name || "Нива"}</div>
+            <div className="text-xs text-black/60">{data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId)?.properties?.area_dka ?? "?"} дка</div>
+          </div>
+          <div className="flex gap-2">
+            <button className="rounded bg-[#e8b923] px-2 py-1 text-xs" type="button" onClick={startEdit}>Граници</button>
+            <button className="rounded bg-white px-2 py-1 text-xs text-red-700 shadow" type="button" onClick={() => void removeField()}>Изтрий</button>
+          </div>
+        </div>
+      ) : null}
+      {tall && mode !== "view" ? (
+        <div className="absolute left-0 right-0 top-0 z-[500] flex items-center justify-between bg-white/95 px-3 py-2 text-sm shadow">
+          <div className="text-xs">{mode === "draw" ? "Нова нива" : "Граници"} · {pointCount} точки</div>
+          <div className="flex gap-2">
+            {mode !== "poi" ? <button className="rounded bg-[#e8b923] px-2 py-1 text-xs" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
+            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={cancel}>✕</button>
+          </div>
+        </div>
+      ) : null}
+      <div className={`absolute left-14 top-3 z-[500] flex max-w-[calc(100%-4.5rem)] flex-wrap gap-2 ${tall ? "hidden" : ""}`}>
         {mode === "view" ? (
           <>
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startDraw}>Нова нива</button>
@@ -695,8 +718,22 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
           </>
         )}
       </div>
+      {tall ? (
+        <>
+          <div className="absolute left-3 top-16 z-[500] flex flex-col gap-2">
+            <button className="grid h-11 w-11 place-items-center rounded-full bg-white text-lg shadow" type="button" onClick={() => map.current?.locate({ setView: true, maxZoom: 17 })}>⌖</button>
+            <button className="grid h-11 w-11 place-items-center rounded-full bg-white text-lg shadow" type="button" onClick={startDraw}>▢</button>
+          </div>
+          <button className="absolute bottom-24 left-3 z-[500] grid h-14 w-14 place-items-center rounded-full bg-[#e8b923] text-3xl text-white shadow" type="button" onClick={startDraw}>+</button>
+          <div className="absolute right-3 top-16 z-[500] flex flex-col gap-2">
+            <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => { if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] }); }}>◎</button>
+            <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomIn()}>+</button>
+            <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomOut()}>−</button>
+          </div>
+        </>
+      ) : null}
       {note ? <p className="absolute bottom-3 left-14 z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow">{note}</p> : null}
-      <div ref={host} className="h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]" />
+      <div ref={host} className={tall ? "h-full w-full" : "h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]"} />
       {hover && mode === "view" ? (
         <div className="pointer-events-none absolute z-[500] rounded bg-white/95 px-2 py-1 text-xs shadow" style={{ left: hover.x + 12, top: hover.y + 12 }}>
           <div className="font-medium">{hover.name}</div>

@@ -46,6 +46,8 @@ export default function MapPage() {
   const [extraYears, setExtraYears] = useState<string[]>([]);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [error, setError] = useState("");
+  const [menu, setMenu] = useState(false);
+  const [mobile, setMobile] = useState(false);
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
   const matches = filtered.features.slice(0, 8);
   const groups = activity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
@@ -92,6 +94,14 @@ export default function MapPage() {
     const { data } = await supabase.rpc("recent_activity");
     setActivity((data ?? []) as ActivityRow[]);
   }
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -183,7 +193,50 @@ export default function MapPage() {
   return (
     <main className="min-h-screen">
       <OfflineBanner />
-      <header className="flex items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6">
+      <header className="fixed inset-x-0 top-0 z-[600] flex h-12 items-center bg-[#e8b923] px-2 text-white lg:hidden">
+        <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
+        <h1 className="flex-1 text-center text-lg">Карта</h1>
+        <button className="px-2 text-sm" type="button" onClick={() => void signOut()}>Изход</button>
+      </header>
+      <div className="fixed inset-x-0 bottom-0 top-12 lg:hidden">
+        {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} /> : null}
+        {selected ? (
+          <div className="absolute inset-x-0 bottom-0 z-[550] max-h-[55%] overflow-auto rounded-t-2xl bg-white shadow-2xl">
+            <div className="sticky top-0 flex justify-center bg-white py-2"><span className="h-1 w-10 rounded bg-black/20" /></div>
+            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); }} />
+          </div>
+        ) : null}
+      </div>
+      {menu ? (
+        <div className="fixed inset-0 z-[700] bg-black/40 lg:hidden" onClick={() => setMenu(false)}>
+          <div className="h-full w-80 overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between bg-[#e8b923] px-3 py-3 text-white">
+              <h2>Ниви</h2>
+              <button type="button" onClick={() => setMenu(false)}>✕</button>
+            </div>
+            <div className="space-y-3 p-3">
+              <FieldFilters query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(clientId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
+              <ul className="divide-y divide-black/10">
+                {(filtered.features ?? []).map((feature) => {
+                  const id = String(feature.properties?.field_id ?? feature.id ?? "");
+                  return (
+                    <li key={id}>
+                      <button className="flex w-full items-center justify-between py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setMenu(false); }}>
+                        <span>
+                          <span className="block font-medium">{String(feature.properties?.local_name || feature.properties?.block_name)}</span>
+                          <span className="text-xs text-black/50">{String(feature.properties?.block_name)}</span>
+                        </span>
+                        <span className="text-sm">{String(feature.properties?.area_dka ?? "")} дка</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div>
           <p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Агро Смарт Консултинг</p>
           <h1 className="mt-1 text-2xl">Моите ниви</h1>
@@ -193,8 +246,8 @@ export default function MapPage() {
           <button className="text-sm underline" onClick={() => void signOut()}>Изход</button>
         </div>
       </header>
-      <CropBar data={filtered} />
-      <section className="space-y-4 p-4 sm:p-6">
+      <div className="hidden lg:block"><CropBar data={filtered} /></div>
+      <section className="hidden space-y-4 p-4 sm:p-6 lg:block">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
         <div className="relative">
@@ -232,7 +285,7 @@ export default function MapPage() {
           ) : (
             <p className="text-sm text-black/50">Кликни блок, за да видиш историята.</p>
           )}
-          <FieldMap data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} />
+          {!mobile ? <FieldMap data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} /> : <div className="h-[32rem]" />}
           <div className="max-h-[70vh] overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
             <h2 className="text-sm">Записи за стопанството</h2>
             {activity.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}

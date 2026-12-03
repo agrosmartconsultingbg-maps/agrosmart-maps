@@ -61,6 +61,8 @@ export default function AdminPage() {
   const [done, setDone] = useState("");
   const [selectedBlock, setSelectedBlock] = useState<SelectedField | null>(null);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
+  const [menu, setMenu] = useState(false);
+  const [mobile, setMobile] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   const selected = clients.find((client) => client.id === selectedId);
@@ -135,6 +137,14 @@ export default function AdminPage() {
       return feature ? { ...current, areaDka: Number(feature.properties?.area_dka ?? current.areaDka) } : current;
     });
   }
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -277,7 +287,53 @@ export default function AdminPage() {
   return (
     <main className="min-h-screen">
       <OfflineBanner />
-      <header className="flex items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6">
+      <header className="fixed inset-x-0 top-0 z-[600] flex h-12 items-center bg-[#e8b923] px-2 text-white lg:hidden">
+        <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
+        <h1 className="flex-1 truncate text-center text-lg">{selected?.name ?? "Карта"}</h1>
+        <button className="px-2 text-sm" type="button" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
+      </header>
+      <div className="fixed inset-x-0 bottom-0 top-12 lg:hidden">
+        {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} /> : null}
+        {selectedBlock ? (
+          <div className="absolute inset-x-0 bottom-0 z-[550] max-h-[55%] overflow-auto rounded-t-2xl bg-white shadow-2xl">
+            <div className="sticky top-0 flex justify-center bg-white py-2"><span className="h-1 w-10 rounded bg-black/20" /></div>
+            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
+          </div>
+        ) : null}
+      </div>
+      {menu ? (
+        <div className="fixed inset-0 z-[700] bg-black/40 lg:hidden" onClick={() => setMenu(false)}>
+          <div className="h-full w-80 overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between bg-[#e8b923] px-3 py-3 text-white">
+              <h2>Ниви</h2>
+              <button type="button" onClick={() => setMenu(false)}>✕</button>
+            </div>
+            <div className="space-y-3 p-3">
+              <select className="w-full rounded border border-black/10 px-3 py-2 text-sm" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
+                {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+              </select>
+              <FieldFilters query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(selectedId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
+              <ul className="divide-y divide-black/10">
+                {(filtered.features ?? []).map((feature) => {
+                  const id = String(feature.properties?.field_id ?? feature.id ?? "");
+                  return (
+                    <li key={id}>
+                      <button className="flex w-full items-center justify-between py-3 text-left" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setMenu(false); }}>
+                        <span>
+                          <span className="block font-medium">{String(feature.properties?.local_name || feature.properties?.block_name)}</span>
+                          <span className="text-xs text-black/50">{String(feature.properties?.block_name)}</span>
+                        </span>
+                        <span className="text-sm">{String(feature.properties?.area_dka ?? "")} дка</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
         <div className="flex items-center gap-3">
           <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
@@ -286,8 +342,8 @@ export default function AdminPage() {
           <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
         </div>
       </header>
-      <CropBar data={filtered} />
-      <section className="space-y-4 p-4 sm:p-6">
+      <div className="hidden lg:block"><CropBar data={filtered} /></div>
+      <section className="hidden space-y-4 p-4 sm:p-6 lg:block">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <div className="space-y-4">
           <div className="relative">
@@ -325,7 +381,7 @@ export default function AdminPage() {
             ) : (
               <p className="hidden text-sm text-black/50 xl:block">Кликни блок, за да видиш обработките.</p>
             )}
-            <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} />
+            {!mobile ? <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} /> : <div className="h-[32rem]" />}
             <div className="max-h-[70vh] overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm">Записи за {selected?.name ?? "стопанството"}</h2>
