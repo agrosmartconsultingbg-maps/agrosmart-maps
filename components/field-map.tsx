@@ -5,6 +5,7 @@ import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap, Marker as LeafletMar
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type FieldHit = { id: string; name: string; areaDka: number | null; localName: string | null };
+type Overlap = { id: string; name: string; area_dka: number; overlap_dka: number };
 type Point = { lat: number; lng: number };
 type Mode = "view" | "draw" | "edit";
 
@@ -94,6 +95,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>("view");
   const [choices, setChoices] = useState<FieldHit[]>([]);
+  const [overlaps, setOverlaps] = useState<Overlap[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [pointCount, setPointCount] = useState(0);
@@ -237,6 +239,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     pointsRef.current = [];
     setPointCount(0);
     setChoices([]);
+    setOverlaps([]);
     setNote("Кликай точките по границата. Поне 3.");
     setMode("draw");
   }
@@ -247,6 +250,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     const ring = outerRing(feature);
     const next = simplify(ring);
     setChoices([]);
+    setOverlaps([]);
     setNote(ring.length > next.length ? `Опростих от ${ring.length} на ${next.length} точки, за да се местят.` : "Мърдай точките.");
     setMode("edit");
     void paintDraft(next, true);
@@ -297,27 +301,28 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
 
   async function cutOut() {
     const supabase = getSupabaseBrowserClient();
-    const inner = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
-    if (!supabase || !inner) return;
-    const overlaps = (data?.features ?? [])
-      .filter((feature) => String(feature.properties?.field_id ?? feature.id ?? "") !== highlightId)
-      .filter((feature) => {
-        const hit = asHit(inner);
-        return featureContains(feature, outerRing(inner)[0]?.lat ?? 0, outerRing(inner)[0]?.lng ?? 0) || (hit.areaDka != null && Number(feature.properties?.area_dka ?? 0) > (hit.areaDka ?? 0));
-      })
-      .map(asHit)
-      .slice(0, 8);
-    if (overlaps.length === 0) { setNote("Няма външна нива за изрязване."); return; }
-    const picked = overlaps.length === 1
-      ? overlaps[0]
-      : overlaps.find((item) => item.name === prompt(`От коя да изрежа? ${overlaps.map((item) => item.name).join(", ")}`, overlaps[0].name));
-    if (!picked) return;
-    if (!confirm(`Да махна ${inner.properties?.block_name} от ${picked.name}? Декарите няма да се броят два пъти.`)) return;
+    if (!supabase || !highlightId) return;
     setBusy(true);
-    const { data: area, error } = await supabase.rpc("cut_field", { p_outer_id: picked.id, p_inner_id: highlightId });
+    const { data: rows, error } = await supabase.rpc("overlapping_fields", { p_field_id: highlightId });
     setBusy(false);
     if (error) { setNote(error.message); return; }
-    setNote(`${picked.name} остана ${area} дка.`);
+    const list = (rows ?? []) as Overlap[];
+    if (list.length === 0) { setNote("Няма външна нива, която реално покрива тази."); return; }
+    setChoices([]);
+    setOverlaps(list);
+  }
+
+  async function applyCut(outer: Overlap) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !highlightId) return;
+    const inner = data?.features.find((item) => String(item.properties?.field_id ?? item.id ?? "") === highlightId);
+    if (!confirm(`Да махна ${inner?.properties?.block_name ?? "тази нива"} от ${outer.name}? Декарите няма да се броят два пъти.`)) return;
+    setBusy(true);
+    const { data: area, error } = await supabase.rpc("cut_field", { p_outer_id: outer.id, p_inner_id: highlightId });
+    setBusy(false);
+    setOverlaps([]);
+    if (error) { setNote(error.message); return; }
+    setNote(`${outer.name} остана ${area} дка.`);
     onChanged?.();
   }
 
@@ -328,7 +333,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
           <>
             <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startDraw}>Нова нива</button>
             {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startEdit}>Граници</button> : null}
-            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={() => void cutOut()}>Изрежи</button> : null}
+            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
           </>
         ) : (
           <>
@@ -339,7 +344,25 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
       </div>
       {note ? <p className="absolute bottom-3 left-14 z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow">{note}</p> : null}
       <div ref={host} className="h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]" />
-      {choices.length > 1 && mode === "view" ? (
+      {overlaps.length > 0 ? (
+        <div className="absolute right-3 top-3 z-[500] w-60 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-xs text-black/50">От коя да изрежа?</span>
+            <button className="text-xs underline" type="button" onClick={() => setOverlaps([])}>Затвори</button>
+          </div>
+          <ul>
+            {overlaps.map((item) => (
+              <li key={item.id}>
+                <button className="w-full rounded px-2 py-1 text-left hover:bg-black/5" type="button" onClick={() => void applyCut(item)}>
+                  <span className="font-medium">{item.name}</span>
+                  <span className="block text-xs text-black/50">{item.area_dka} дка · общи {item.overlap_dka}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {choices.length > 1 && mode === "view" && overlaps.length === 0 ? (
         <div className="absolute right-3 top-3 z-[500] w-56 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
           <div className="mb-1 flex items-center justify-between">
             <span className="text-xs text-black/50">Коя нива?</span>
