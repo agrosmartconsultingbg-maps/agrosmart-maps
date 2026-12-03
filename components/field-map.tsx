@@ -534,6 +534,19 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
     setOverlaps(list);
   }
 
+  async function cutAll() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !highlightId || overlaps.length === 0) return;
+    if (!confirm(`Да изрежа тази нива от ${overlaps.length} застъпени блока? Декарите няма да се броят два пъти.`)) return;
+    setBusy(true);
+    const { data: count, error } = await supabase.rpc("cut_from_all", { p_inner_id: highlightId });
+    setBusy(false);
+    setOverlaps([]);
+    if (error) { setNote(error.message); return; }
+    setNote(`Изрежах от ${count} блока.`);
+    onChanged?.();
+  }
+
   async function applyCut(outer: Overlap) {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !highlightId) return;
@@ -659,6 +672,7 @@ export function FieldMap({ data, highlightId, clientId, onSelect, onChanged }: P
             <span className="text-xs text-black/50">От коя да изрежа?</span>
             <button className="text-xs underline" type="button" onClick={() => setOverlaps([])}>Затвори</button>
           </div>
+          <button className="mb-2 w-full rounded bg-[#234237] px-2 py-1 text-xs text-white" type="button" onClick={() => void cutAll()}>Изрежи от всички ({overlaps.length})</button>
           <ul>
             {overlaps.map((item) => (
               <li key={item.id}>
