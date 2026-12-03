@@ -2,8 +2,13 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getSignupClient, getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { FieldMap } from "@/components/field-map";
+import { FieldHistoryPanel } from "@/components/field-history-panel";
+import { ZipUpload } from "@/components/zip-upload";
+import type { FieldCollection } from "@/types/fields";
 
+type SelectedField = { id: string; name: string; areaDka: number | null };
 type ClientRow = { id: string; name: string; village: string | null };
 type AccountRow = { client_id: string; user_id: string; email: string | null; label: string | null };
 
@@ -12,28 +17,51 @@ export default function AdminPage() {
   const [ready, setReady] = useState(false);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [fields, setFields] = useState<FieldCollection | null>(null);
   const [clientName, setClientName] = useState("");
   const [village, setVillage] = useState("");
-  const [selectedId, setSelectedId] = useState("");
   const [label, setLabel] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const [selectedBlock, setSelectedBlock] = useState<SelectedField | null>(null);
+  const [activity, setActivity] = useState<{ id: string; created_at: string; who: string; email: string | null; farm: string | null; summary: string }[]>([]);
+
+  const selected = clients.find((client) => client.id === selectedId);
+  const people = accounts.filter((account) => account.client_id === selectedId);
 
   async function load() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const [clientsRes, accountsRes] = await Promise.all([
+    const [clientsRes, accountsRes, activityRes] = await Promise.all([
       supabase.rpc("my_clients"),
       supabase.rpc("client_accounts"),
+      supabase.rpc("recent_activity"),
     ]);
     if (clientsRes.error) setError(clientsRes.error.message);
     const rows = (clientsRes.data ?? []) as ClientRow[];
     setClients(rows);
     setSelectedId((current) => current || rows[0]?.id || "");
     setAccounts((accountsRes.data ?? []) as AccountRow[]);
+    setActivity((activityRes.data ?? []) as typeof activity);
+  }
+
+  async function loadFields(id: string) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !id) return;
+    const { data, error: loadError } = await supabase.rpc("my_fields_geojson", { p_client_id: id });
+    if (loadError) { setError(loadError.message); return; }
+    const collection = data as GeoJSON.FeatureCollection;
+    setFields({
+      geojson: collection,
+      blocks: collection.features.map((feature) => ({
+        name: String(feature.properties?.block_name ?? "Блок"),
+        areaDka: Number(feature.properties?.area_dka ?? 0),
+      })),
+    });
   }
 
   useEffect(() => {
@@ -48,6 +76,10 @@ export default function AdminPage() {
     });
   }, [router]);
 
+  useEffect(() => {
+    if (ready && selectedId) void loadFields(selectedId);
+  }, [ready, selectedId]);
+
   async function createClient(event: FormEvent) {
     event.preventDefault();
     const supabase = getSupabaseBrowserClient();
@@ -56,25 +88,43 @@ export default function AdminPage() {
     const { data, error: createError } = await supabase.rpc("create_client", { p_name: clientName, p_village: village });
     setBusy(false);
     if (createError) { setError(createError.message); return; }
-    setDone(`Клиент ${clientName} е създаден. Сега му добави профил.`);
+    setDone(`Стопанство ${clientName} е създадено.`);
     setClientName(""); setVillage(""); setSelectedId(String(data));
     await load();
   }
 
   async function addAccount(event: FormEvent) {
     event.preventDefault();
-    const signup = getSignupClient();
     const admin = getSupabaseBrowserClient();
-    if (!signup || !admin || !selectedId) return;
+    if (!admin || !selectedId) return;
     setBusy(true); setError(""); setDone("");
-    const { data, error: signError } = await signup.auth.signUp({ email, password });
-    if (signError || !data.user) { setBusy(false); setError(signError?.message ?? "Не успях да създам профила."); return; }
-    const { error: linkError } = await admin.rpc("add_client_account", { p_client_id: selectedId, p_user_id: data.user.id, p_email: email, p_label: label });
+    const { error: createError } = await admin.functions.invoke("create-account", { body: { client_id: selectedId, email, password, label } });
     setBusy(false);
-    if (linkError) { setError(linkError.message); return; }
-    const client = clients.find((item) => item.id === selectedId);
-    setDone(`Профилът е вързан към ${client?.name ?? "клиента"}. Вход: ${email}`);
+    if (createError) { setError(createError.message); return; }
+    setDone(`Профил за ${selected?.name ?? "стопанството"}: ${email}`);
     setLabel(""); setEmail(""); setPassword("");
+    await load();
+  }
+
+  async function changePassword(userId: string, nextPassword: string) {
+    const admin = getSupabaseBrowserClient();
+    if (!admin || nextPassword.length < 6) return;
+    setBusy(true); setError(""); setDone("");
+    const { error: changeError } = await admin.functions.invoke("set-password", { body: { user_id: userId, password: nextPassword } });
+    setBusy(false);
+    if (changeError) { setError(changeError.message); return; }
+    setDone("Паролата е сменена. Кажи я по телефона.");
+  }
+
+  async function deleteAccount(userId: string, who: string) {
+    if (!confirm(`Да изтрия профила на ${who}?`)) return;
+    const admin = getSupabaseBrowserClient();
+    if (!admin) return;
+    setBusy(true); setError(""); setDone("");
+    const { error: deleteError } = await admin.functions.invoke("delete-account", { body: { user_id: userId } });
+    setBusy(false);
+    if (deleteError) { setError(deleteError.message); return; }
+    setDone(`Профилът на ${who} е изтрит.`);
     await load();
   }
 
@@ -83,46 +133,84 @@ export default function AdminPage() {
   return (
     <main className="min-h-screen">
       <header className="flex items-center justify-between border-b border-black/10 px-6 py-4">
-        <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Клиенти и профили</h1></div>
-        <a className="text-sm underline" href="/map">Към картата</a>
+        <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
+        <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
       </header>
-      <section className="grid gap-6 p-6 lg:grid-cols-2">
-        <form className="space-y-3 rounded-lg border border-black/10 bg-white/70 p-4" onSubmit={createClient}>
-          <h2 className="text-lg">1. Нов клиент</h2>
-          <p className="text-sm text-black/60">Стопанството. Нивите са негови.</p>
-          <input className="w-full rounded border border-black/10 px-3 py-2" placeholder="Име, напр. Гълъбинци" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
-          <input className="w-full rounded border border-black/10 px-3 py-2" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
-          <button className="rounded bg-[#234237] px-4 py-2 text-sm text-white" disabled={busy}>Създай клиент</button>
-        </form>
-        <form className="space-y-3 rounded-lg border border-black/10 bg-white/70 p-4" onSubmit={addAccount}>
-          <h2 className="text-lg">2. Профил към клиент</h2>
-          <p className="text-sm text-black/60">Човекът, който влиза. Може да са 2–3 към един клиент.</p>
-          <select className="w-full rounded border border-black/10 bg-white px-3 py-2" value={selectedId} onChange={(e) => setSelectedId(e.target.value)} required>
-            {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-          </select>
-          <input className="w-full rounded border border-black/10 px-3 py-2" placeholder="Кой е, напр. синът" value={label} onChange={(e) => setLabel(e.target.value)} />
-          <input className="w-full rounded border border-black/10 px-3 py-2" type="email" placeholder="Имейл за вход" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <input className="w-full rounded border border-black/10 px-3 py-2" type="text" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
-          <button className="rounded bg-[#234237] px-4 py-2 text-sm text-white" disabled={busy || !selectedId}>Добави профил</button>
-        </form>
-      </section>
-      {error ? <p className="px-6 text-sm text-red-700">{error}</p> : null}
-      {done ? <p className="px-6 text-sm text-[#234237]">{done}</p> : null}
-      <section className="p-6">
-        <div className="rounded-lg border border-black/10 bg-white/70">
-          <h2 className="border-b border-black/10 px-4 py-3 text-lg">Какво има</h2>
-          <ul>
-            {clients.map((client) => {
-              const people = accounts.filter((account) => account.client_id === client.id);
-              return (
-                <li key={client.id} className="border-b border-black/5 px-4 py-3 text-sm">
-                  <span className="font-medium">{client.name}</span>
-                  {client.village ? <span className="text-black/60"> · {client.village}</span> : null}
-                  <div className="mt-1 text-black/70">{people.length > 0 ? people.map((person) => person.label || person.email).join(", ") : "Няма профил още"}</div>
-                </li>
-              );
-            })}
-          </ul>
+      <section className="grid gap-6 p-6 lg:grid-cols-[22rem_1fr]">
+        <div className="space-y-4">
+          <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={createClient}>
+            <h2 className="text-sm">Ново стопанство</h2>
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Име" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
+            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
+          </form>
+          <label className="block text-sm">Стопанство
+            <select className="mt-1 w-full rounded border border-black/10 bg-white px-3 py-2" value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+              {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+            </select>
+          </label>
+          <ZipUpload onLoaded={async (result) => {
+            setFields(result);
+            const supabase = getSupabaseBrowserClient();
+            if (!supabase || !selectedId) return;
+            const { error: saveError, data } = await supabase.rpc("import_fields", { p_client_id: selectedId, p_features: result.geojson.features });
+            if (saveError) { setError(saveError.message); return; }
+            setError("");
+            setDone(`Качени ${data} ниви за ${selected?.name ?? "стопанството"}.`);
+            await loadFields(selectedId);
+          }} />
+          <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={addAccount}>
+            <h2 className="text-sm">Профил за {selected?.name ?? "стопанството"}</h2>
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Кой е" value={label} onChange={(e) => setLabel(e.target.value)} />
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" type="email" placeholder="Имейл" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" type="text" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy || !selectedId}>Дай достъп</button>
+          </form>
+          {people.length > 0 ? (
+            <div className="space-y-3 rounded-lg border border-black/10 bg-white/70 p-3">
+              <h2 className="text-sm">Профили</h2>
+              {people.map((person) => {
+                const who = person.label || person.email || "профил";
+                return (
+                  <div key={person.user_id} className="space-y-2 border-t border-black/5 pt-2 first:border-0 first:pt-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 text-sm">
+                        <div className="font-medium">{person.label || "Без име"}</div>
+                        <div className="truncate text-xs text-black/60">{person.email}</div>
+                      </div>
+                      <button className="text-xs text-red-700 underline" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
+                    </div>
+                    <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("password"); void changePassword(person.user_id, String(input ?? "")); event.currentTarget.reset(); }}>
+                      <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm" name="password" placeholder="Нова парола" required minLength={6} />
+                      <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Смени</button>
+                    </form>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
+          {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        </div>
+        <div className="space-y-4">
+          <FieldMap data={fields?.geojson ?? null} onSelect={setSelectedBlock} />
+          {selectedBlock ? (
+            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} onClose={() => setSelectedBlock(null)} onSaved={() => void load()} />
+          ) : (
+            <div className="rounded-lg border border-black/10 bg-white/70 p-3">
+              <h2 className="text-sm">Последни записи</h2>
+              {activity.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+              <ul className="mt-2 space-y-2">
+                {activity.map((item) => (
+                  <li key={item.id} className="text-sm">
+                    <div className="font-medium">{item.who}{item.email ? ` · ${item.email}` : ""}</div>
+                    <div className="text-black/70">{item.farm ? `${item.farm}: ` : ""}{item.summary}</div>
+                    <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleString("bg-BG")}</div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </section>
     </main>
