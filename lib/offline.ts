@@ -2,7 +2,7 @@ const CACHE = "agrosmart-cache";
 const QUEUE = "agrosmart-queue";
 
 export type OfflineFile = { bucket: string; blobKey: string; path: string };
-export type OfflineJob = { id: string; fn: string; args: Record<string, unknown>; files?: OfflineFile[] };
+export type OfflineJob = { id: string; fn: string; args: Record<string, unknown>; files?: OfflineFile[]; localId?: string };
 
 export function saveCache(key: string, value: unknown) {
   try { localStorage.setItem(`${CACHE}:${key}`, JSON.stringify(value)); } catch { /* full storage */ }
@@ -29,6 +29,14 @@ export function readQueue(): OfflineJob[] {
 
 export function writeQueue(jobs: OfflineJob[]) {
   localStorage.setItem(QUEUE, JSON.stringify(jobs));
+}
+
+export function updateQueued(localId: string, args: Record<string, unknown>, extraFiles?: OfflineFile[]) {
+  writeQueue(readQueue().map((job) => job.localId === localId ? { ...job, args, files: extraFiles?.length ? [...(job.files ?? []), ...extraFiles] : job.files } : job));
+}
+
+export function dropQueued(localId: string) {
+  writeQueue(readQueue().filter((job) => job.localId !== localId));
 }
 
 export function online() {

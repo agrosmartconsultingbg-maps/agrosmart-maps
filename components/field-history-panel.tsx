@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { historyKey, keepSigned, urlsFor } from "@/lib/field-cache";
-import { online, queueJob, readCache, saveBlob, saveCache, type OfflineFile } from "@/lib/offline";
+import { dropQueued, online, queueJob, readCache, saveBlob, saveCache, updateQueued, type OfflineFile } from "@/lib/offline";
 
 const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
 
@@ -257,6 +257,25 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     saveCache(key, { ...cached, [kind]: [item, ...list] });
   }
 
+  function replaceCached(kind: "treatments" | "visits", item: Treatment | Visit) {
+    if (kind === "treatments") setTreatments((current) => current.map((row) => row.id === item.id ? item as Treatment : row));
+    else setVisits((current) => current.map((row) => row.id === item.id ? item as Visit : row));
+    const key = historyKey(fieldId, season || "");
+    const cached = readCache<Record<string, unknown>>(key) ?? {};
+    const list = Array.isArray(cached[kind]) ? cached[kind] as { id: string }[] : [];
+    saveCache(key, { ...cached, [kind]: list.map((row) => row.id === item.id ? item : row) });
+  }
+
+  function forgetCached(kind: "treatments" | "visits", id: string) {
+    dropQueued(id);
+    if (kind === "treatments") setTreatments((current) => current.filter((row) => row.id !== id));
+    else setVisits((current) => current.filter((row) => row.id !== id));
+    const key = historyKey(fieldId, season || "");
+    const cached = readCache<Record<string, unknown>>(key) ?? {};
+    const list = Array.isArray(cached[kind]) ? cached[kind] as { id: string }[] : [];
+    saveCache(key, { ...cached, [kind]: list.filter((row) => row.id !== id) });
+  }
+
   async function uploadFiles(files: FileList | null, bucket: string) {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !files || !clientId) return [];
@@ -363,8 +382,9 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
       who: "чака връзка",
     });
     if (!online()) {
-      queueJob({ fn: "add_treatment", args: payload });
-      remember("treatments", pending());
+      const item = pending();
+      queueJob({ fn: "add_treatment", args: payload, localId: item.id });
+      remember("treatments", item);
       form.reset();
       setBusy(false);
       setDone("Записано на телефона. Ще тръгне щом има мрежа.");
@@ -373,8 +393,9 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     const { error: saveError } = await supabase.rpc("add_treatment", payload);
     setBusy(false);
     if (saveError && networkDown(saveError.message)) {
-      queueJob({ fn: "add_treatment", args: payload });
-      remember("treatments", pending());
+      const item = pending();
+      queueJob({ fn: "add_treatment", args: payload, localId: item.id });
+      remember("treatments", item);
       form.reset();
       setDone("Записано на телефона. Ще тръгне щом има мрежа.");
       return;
@@ -388,13 +409,35 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
 
   async function saveTreatment(event: FormEvent<HTMLFormElement>, id: string) {
     event.preventDefault();
+    const payload = { p_field_id: fieldId, ...treatmentPayload(new FormData(event.currentTarget)) };
+    if (id.startsWith("local-")) {
+      updateQueued(id, payload);
+      replaceCached("treatments", {
+        id,
+        season: payload.p_season,
+        operation_type: payload.p_operation_type,
+        product: payload.p_product || null,
+        norm: payload.p_norm || null,
+        treatment_date: payload.p_treatment_date,
+        notes: payload.p_notes || null,
+        bbch: payload.p_bbch || null,
+        area_dka: payload.p_area_dka,
+        wind: payload.p_wind || null,
+        temp_c: payload.p_temp_c || null,
+        humidity: payload.p_humidity || null,
+        yield_kg: payload.p_yield_kg,
+        phi_days: payload.p_phi_days,
+        water_mm: payload.p_water_mm,
+        who: "чака връзка",
+      });
+      setEditing("");
+      setDone("Поправката чака връзка.");
+      return;
+    }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setBusy(true);
-    const { error: saveError } = await supabase.rpc("update_treatment", {
-      p_id: id,
-      ...treatmentPayload(new FormData(event.currentTarget)),
-    });
+    const { error: saveError } = await supabase.rpc("update_treatment", { p_id: id, ...treatmentPayload(new FormData(event.currentTarget)) });
     setBusy(false);
     if (saveError) { setError(saveError.message); return; }
     setEditing("");
@@ -404,6 +447,11 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
 
   async function removeTreatment(id: string) {
     if (!confirm("Да изтрия тази обработка?")) return;
+    if (id.startsWith("local-")) {
+      forgetCached("treatments", id);
+      setDone("Махната е, преди да тръгне.");
+      return;
+    }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     const { error: saveError } = await supabase.rpc("delete_treatment", { p_id: id });
@@ -442,9 +490,10 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         files.push({ bucket: "visit-photos", blobKey: `visit-photos:${path}`, path });
         setPhotos((current) => ({ ...current, [path]: URL.createObjectURL(file) }));
       }
-      queueJob({ fn: "add_visit", args: payload, files });
+      const localId = `local-${crypto.randomUUID()}`;
+      queueJob({ fn: "add_visit", args: payload, files, localId });
       remember("visits", {
-        id: `local-${crypto.randomUUID()}`,
+        id: localId,
         visit_date: payload.p_visit_date,
         observation: payload.p_observation || null,
         recommendation: payload.p_recommendation || null,
@@ -461,9 +510,10 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
       const { error: saveError } = await supabase.rpc("add_visit", { ...payload, p_photos: uploaded });
       setBusy(false);
       if (saveError && networkDown(saveError.message)) {
-        queueJob({ fn: "add_visit", args: { ...payload, p_photos: uploaded } });
+        const localId = `local-${crypto.randomUUID()}`;
+        queueJob({ fn: "add_visit", args: { ...payload, p_photos: uploaded }, localId });
         remember("visits", {
-          id: `local-${crypto.randomUUID()}`,
+          id: localId,
           visit_date: payload.p_visit_date,
           observation: payload.p_observation || null,
           recommendation: payload.p_recommendation || null,
@@ -482,9 +532,10 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     } catch (caught) {
       setBusy(false);
       if (networkDown(caught instanceof Error ? caught.message : "")) {
-        queueJob({ fn: "add_visit", args: payload });
+        const localId = `local-${crypto.randomUUID()}`;
+        queueJob({ fn: "add_visit", args: payload, localId });
         remember("visits", {
-          id: `local-${crypto.randomUUID()}`,
+          id: localId,
           visit_date: payload.p_visit_date,
           observation: payload.p_observation || null,
           recommendation: payload.p_recommendation || null,
@@ -503,6 +554,40 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     event.preventDefault();
     const form = event.currentTarget;
     const values = new FormData(form);
+    if (visit.id.startsWith("local-")) {
+      const files: OfflineFile[] = [];
+      const fileList = form.querySelector<HTMLInputElement>("input[name=photos]")?.files ?? null;
+      if (fileList && fileList.length > 0 && !clientId) {
+        setError("Снимка без мрежа става, след като нивата е отворена веднъж с интернет.");
+        return;
+      }
+      for (const file of Array.from(fileList ?? [])) {
+        const path = `${clientId}/${fieldId}/${crypto.randomUUID()}-${file.name}`;
+        await saveBlob(`visit-photos:${path}`, file);
+        files.push({ bucket: "visit-photos", blobKey: `visit-photos:${path}`, path });
+        setPhotos((current) => ({ ...current, [path]: URL.createObjectURL(file) }));
+      }
+      const next: Visit = {
+        ...visit,
+        visit_date: String(values.get("date") ?? visit.visit_date),
+        observation: String(values.get("observation") ?? "") || null,
+        recommendation: String(values.get("recommendation") ?? "") || null,
+        photos: [...(visit.photos ?? []), ...files.map((file) => file.path)],
+        who: "чака връзка",
+      };
+      updateQueued(visit.id, {
+        p_field_id: fieldId,
+        p_visit_date: next.visit_date,
+        p_observation: next.observation ?? "",
+        p_recommendation: next.recommendation ?? "",
+        p_photos: [],
+        p_season: season || cropSeason,
+      }, files);
+      replaceCached("visits", next);
+      setEditing("");
+      setDone("Поправката чака връзка.");
+      return;
+    }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setBusy(true);
@@ -528,6 +613,11 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
 
   async function removeVisit(id: string) {
     if (!confirm("Да изтрия тази визита?")) return;
+    if (id.startsWith("local-")) {
+      forgetCached("visits", id);
+      setDone("Махната е, преди да тръгне.");
+      return;
+    }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     const { error: saveError } = await supabase.rpc("delete_visit", { p_id: id });
@@ -698,12 +788,10 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
                     <div className="text-black/70">{treatmentLine(item)}</div>
                     {item.notes ? <div className="mt-1">{item.notes}</div> : null}
                     <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
-                    {item.id.startsWith("local-") ? null : (
                     <div className="mt-2 flex gap-2">
                       <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => setEditing(item.id)}>Промени</button>
                       <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
                     </div>
-                    )}
                   </>
                 )}
               </li>
@@ -787,12 +875,10 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
                       </div>
                     ) : null}
                     <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
-                    {item.id.startsWith("local-") ? null : (
                     <div className="mt-2 flex gap-2">
                       <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => setEditing(item.id)}>Промени</button>
                       <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeVisit(item.id)}>Изтрий</button>
                     </div>
-                    )}
                   </>
                 )}
               </li>

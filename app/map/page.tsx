@@ -54,6 +54,7 @@ export default function MapPage() {
   const [mobile, setMobile] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [diary, setDiary] = useState<ReportRow[] | null>(null);
+  const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
   const matches = filtered.features.slice(0, 30);
   const groups = activity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
@@ -73,13 +74,18 @@ export default function MapPage() {
     let geojson = data as GeoJSON.FeatureCollection | null;
     if (loadError || !geojson) {
       const cached = readCache<GeoJSON.FeatureCollection>("my-fields");
-      if (!cached) { setError(loadError?.message ?? "Няма връзка"); return; }
+      if (!cached) { setError("Няма запазени ниви. Отвори веднъж с интернет, докато си в стопанството."); return; }
       geojson = cached;
       setError("Офлайн. Показвам запазените ниви.");
     } else {
       saveCache("my-fields", geojson);
       const ids = geojson.features.map((feature) => String(feature.properties?.field_id ?? "")).filter(Boolean);
       void warmHistories(ids, season);
+      if (farmId && season) {
+        void supabase.rpc("year_report", { p_client_id: farmId, p_season: season }).then(({ data: report }) => {
+          if (report) saveCache(`year:${farmId}:${season}`, report);
+        });
+      }
       if (farmId) {
         void supabase.rpc("farm_report", { p_client_id: farmId }).then(({ data: report }) => {
           if (report) saveCache(`report:${farmId}`, report);
@@ -201,17 +207,42 @@ export default function MapPage() {
     if (!reportClient) return;
     const cached = readCache<ReportRow[]>(`report:${reportClient}`);
     if (!supabase || !online()) {
+      setDiaryFile("farm");
       setDiary(cached ?? []);
       setMenu(false);
       return;
     }
     const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: reportClient });
     if (reportError || !data) {
-      if (cached) { setDiary(cached); setMenu(false); return; }
+      if (cached) { setDiaryFile("farm"); setDiary(cached); setMenu(false); return; }
       setError(reportError?.message ?? "Няма отчет");
       return;
     }
     saveCache(`report:${reportClient}`, data);
+    setDiaryFile("farm");
+    setDiary(data as ReportRow[]);
+    setMenu(false);
+  }
+
+  async function openYear() {
+    const supabase = getSupabaseBrowserClient();
+    if (!clientId || !year) return;
+    const key = `year:${clientId}:${year}`;
+    const cached = readCache<ReportRow[]>(key);
+    if (!supabase || !online()) {
+      setDiaryFile("year");
+      setDiary(cached ?? []);
+      setMenu(false);
+      return;
+    }
+    const { data, error: reportError } = await supabase.rpc("year_report", { p_client_id: clientId, p_season: year });
+    if (reportError || !data) {
+      if (cached) { setDiaryFile("year"); setDiary(cached); setMenu(false); return; }
+      setError(reportError?.message ?? "Няма записки за годината");
+      return;
+    }
+    saveCache(key, data);
+    setDiaryFile("year");
     setDiary(data as ReportRow[]);
     setMenu(false);
   }
@@ -246,6 +277,7 @@ export default function MapPage() {
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selected ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={(field) => { setSelected(field); setSheetOpen(false); }} onChanged={() => void loadFields()} /> : null}
+        {error ? <p className="absolute left-3 right-16 top-16 z-[520] rounded bg-white px-3 py-2 text-sm shadow">{error}</p> : null}
         {selected ? (
           <MobileSheet
             open={sheetOpen}
@@ -316,7 +348,7 @@ export default function MapPage() {
                 <summary className="text-sm">Година</summary>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void createYear()}>Нова година</button>
-                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void exportYear()} disabled={!year}>Експорт</button>
+                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void openYear()} disabled={!year}>Годината</button>
                   <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
                 </div>
               </details>
@@ -350,7 +382,7 @@ export default function MapPage() {
           </div>
         </div>
       ) : null}
-      {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => downloadReport("otchet.csv", diary as Record<string, string | number | null>[])} /> : null}
+      {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`godina-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport("otchet.csv", diary as Record<string, string | number | null>[])} /> : null}
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div>
           <p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Агро Смарт Консултинг</p>

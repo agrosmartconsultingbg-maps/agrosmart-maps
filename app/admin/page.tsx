@@ -70,6 +70,7 @@ export default function AdminPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [diary, setDiary] = useState<ReportRow[] | null>(null);
+  const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
 
   const selected = clients.find((client) => client.id === selectedId);
   const people = accounts.filter((account) => account.client_id === selectedId);
@@ -129,7 +130,7 @@ export default function AdminPage() {
     let collection = data as GeoJSON.FeatureCollection | null;
     if (loadError || !collection) {
       const cached = readCache<GeoJSON.FeatureCollection>(`fields:${id}`);
-      if (!cached) { setError(loadError?.message ?? "Няма връзка"); return; }
+      if (!cached) { setError("Няма запазени ниви. Отвори веднъж с интернет, докато си в стопанството."); return; }
       collection = cached;
       setError("Офлайн. Показвам запазените ниви.");
     } else {
@@ -139,6 +140,11 @@ export default function AdminPage() {
       void supabase.rpc("farm_report", { p_client_id: id }).then(({ data: report }) => {
         if (report) saveCache(`report:${id}`, report);
       });
+      if (season) {
+        void supabase.rpc("year_report", { p_client_id: id, p_season: season }).then(({ data: report }) => {
+          if (report) saveCache(`year:${id}:${season}`, report);
+        });
+      }
       setError("");
     }
     setFields({
@@ -243,17 +249,42 @@ export default function AdminPage() {
     if (!selected) return;
     const cached = readCache<ReportRow[]>(`report:${selected.id}`);
     if (!supabase || !online()) {
+      setDiaryFile("farm");
       setDiary(cached ?? []);
       setMenu(false);
       return;
     }
     const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: selected.id });
     if (reportError || !data) {
-      if (cached) { setDiary(cached); setMenu(false); return; }
+      if (cached) { setDiaryFile("farm"); setDiary(cached); setMenu(false); return; }
       setError(reportError?.message ?? "Няма отчет");
       return;
     }
     saveCache(`report:${selected.id}`, data);
+    setDiaryFile("farm");
+    setDiary(data as ReportRow[]);
+    setMenu(false);
+  }
+
+  async function openYear() {
+    const supabase = getSupabaseBrowserClient();
+    if (!selected || !year) return;
+    const key = `year:${selected.id}:${year}`;
+    const cached = readCache<ReportRow[]>(key);
+    if (!supabase || !online()) {
+      setDiaryFile("year");
+      setDiary(cached ?? []);
+      setMenu(false);
+      return;
+    }
+    const { data, error: reportError } = await supabase.rpc("year_report", { p_client_id: selected.id, p_season: year });
+    if (reportError || !data) {
+      if (cached) { setDiaryFile("year"); setDiary(cached); setMenu(false); return; }
+      setError(reportError?.message ?? "Няма записки за годината");
+      return;
+    }
+    saveCache(key, data);
+    setDiaryFile("year");
     setDiary(data as ReportRow[]);
     setMenu(false);
   }
@@ -337,6 +368,7 @@ export default function AdminPage() {
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selectedBlock ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={(field) => { setSelectedBlock(field); setSheetOpen(false); }} onChanged={() => void loadFields(selectedId)} /> : null}
+        {error ? <p className="absolute left-3 right-16 top-16 z-[520] rounded bg-white px-3 py-2 text-sm shadow">{error}</p> : null}
         {selectedBlock ? (
           <MobileSheet
             open={sheetOpen}
@@ -410,24 +442,14 @@ export default function AdminPage() {
                 <summary className="text-sm">Година</summary>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void createYear()}>Нова година</button>
-                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void exportYear()} disabled={!year}>Експорт</button>
+                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void openYear()} disabled={!year}>Годината</button>
                   <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
                 </div>
               </details>
             </div>
             ) : (
             <div className="space-y-4 p-3">
-              <form className="space-y-2 rounded-lg border border-black/10 p-3" onSubmit={createClient}>
-                <h2 className="text-sm">Ново стопанство</h2>
-                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" placeholder="Име" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
-                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
-                <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
-              </form>
-              <div className="flex flex-wrap gap-2 text-sm">
-                <button className="rounded border border-black/10 px-3 py-2" type="button" onClick={() => void renameFarm()}>Преименувай</button>
-                <button className="rounded bg-[#234237] px-3 py-2 text-white" type="button" onClick={() => void openDiary()}>Дневник</button>
-                <button className="rounded border border-red-200 px-3 py-2 text-red-700" type="button" onClick={() => void removeFarm()}>Изтрий стопанство</button>
-              </div>
+              <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void openDiary()}>Дневник на стопанството</button>
               <section>
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm">История</h2>
@@ -451,56 +473,16 @@ export default function AdminPage() {
                   </section>
                 ))}
               </section>
-              <ZipUpload onLoaded={async (result) => {
-                if (!confirm("Новият файл обновява нивите със същото име. Ниви, които ги няма в файла, се трият заедно с историята. Продължи?")) return;
-                setFields(result);
-                const supabase = getSupabaseBrowserClient();
-                if (!supabase || !selectedId) return;
-                const { error: saveError, data } = await supabase.rpc("import_fields", { p_client_id: selectedId, p_features: result.geojson.features, p_replace: true });
-                if (saveError) { setError(saveError.message); return; }
-                setError("");
-                setDone(`Обновени ${data} ниви за ${selected?.name ?? "стопанството"}.`);
-                await loadFields(selectedId);
-              }} />
-              <form className="space-y-2 rounded-lg border border-black/10 p-3" onSubmit={addAccount}>
-                <h2 className="text-sm">Профил за {selected?.name ?? "стопанството"}</h2>
-                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" placeholder="Кой е" value={label} onChange={(e) => setLabel(e.target.value)} />
-                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" type="email" placeholder="Имейл" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                <input className="w-full rounded border border-black/10 px-3 py-2 text-base" type="text" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
-                <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy || !selectedId}>Дай достъп</button>
-              </form>
-              {people.length > 0 ? (
-                <div className="space-y-3 rounded-lg border border-black/10 p-3">
-                  <h2 className="text-sm">Профили</h2>
-                  {people.map((person) => {
-                    const who = person.label || person.email || "профил";
-                    return (
-                      <div key={person.user_id} className="space-y-2 border-t border-black/5 pt-2 first:border-0 first:pt-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 text-sm">
-                            <div className="font-medium">{person.label || "Без име"}</div>
-                            <div className="truncate text-xs text-black/60">{person.email}</div>
-                          </div>
-                          <button className="text-xs text-red-700 underline" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
-                        </div>
-                        <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("password"); void changePassword(person.user_id, String(input ?? "")); event.currentTarget.reset(); }}>
-                          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-base" name="password" placeholder="Нова парола" required minLength={6} />
-                          <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Смени</button>
-                        </form>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : null}
               {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
               {error ? <p className="text-sm text-red-700">{error}</p> : null}
+              <p className="text-xs text-black/50">Ново стопанство, ZIP, профили и пароли са само на компютър.</p>
               <p className="text-xs text-black/50">За икона на началния екран: на iPhone Сподели → Добави към началния екран. На Android менюто на браузъра → Добави към началния екран.</p>
             </div>
             )}
           </div>
         </div>
       ) : null}
-      {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => downloadReport(`${selected?.name ?? "otchet"}.csv`, diary as Record<string, string | number | null>[])} /> : null}
+      {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`${selected?.name ?? "godina"}-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport(`${selected?.name ?? "otchet"}.csv`, diary as Record<string, string | number | null>[])} /> : null}
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
         <div className="flex items-center gap-3">
