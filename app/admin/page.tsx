@@ -11,6 +11,7 @@ import { ZipUpload } from "@/components/zip-upload";
 import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
+import { MobileSheet } from "@/components/mobile-sheet";
 import { readCache, saveCache } from "@/lib/offline";
 import { warmHistories } from "@/lib/field-cache";
 import type { FieldCollection } from "@/types/fields";
@@ -302,8 +303,9 @@ export default function AdminPage() {
       <OfflineBanner />
       <header className={`${showCrops ? "mobile-bar-crops" : "mobile-bar"} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
         <div className="flex h-12 w-full items-center px-2">
-          <button className="grid h-10 w-10 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
-          <h1 className="flex-1 truncate text-center text-lg">{selected?.name ?? "Карта"}</h1>
+          <button className="grid h-10 w-10 shrink-0 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
+          <input className="mx-1 h-9 min-w-0 flex-1 rounded-full bg-white px-3 text-base text-black placeholder:text-black/40" placeholder="Търси нива" value={query} onChange={(event) => setQuery(event.target.value)} />
+          {query ? <button className="px-1 text-sm" type="button" onClick={() => setQuery("")}>✕</button> : null}
           <button className="px-2 text-sm" type="button" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
         </div>
         {showCrops ? <div className="bg-[#f4f0e8] text-[#1c1916]"><CropBar scroll data={filtered} /></div> : null}
@@ -311,20 +313,39 @@ export default function AdminPage() {
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selectedBlock ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={(field) => { setSelectedBlock(field); setSheetOpen(false); }} onChanged={() => void loadFields(selectedId)} /> : null}
         {selectedBlock ? (
-          <div className={`safe-bottom absolute inset-x-0 bottom-0 z-[550] overflow-hidden rounded-t-2xl bg-white shadow-2xl ${sheetOpen ? "h-[72%]" : "h-28"}`}>
-            <button className="flex w-full flex-col items-center px-3 py-2" type="button" onClick={() => setSheetOpen((value) => !value)}>
-              <span className="h-1 w-10 rounded bg-black/20" />
-              <span className="mt-1 w-full truncate text-center text-sm">{String(filtered.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === selectedBlock.id)?.properties?.local_name || selectedBlock.name)} · {selectedBlock.areaDka ?? "?"} дка</span>
-              <span className="text-xs text-black/40">{sheetOpen ? "Свий" : "Отвори обработките"}</span>
-            </button>
-            {sheetOpen ? (
-              <div className="h-[calc(100%-3.5rem)] overflow-auto">
-                <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => { setSelectedBlock(null); setSheetOpen(false); }} onSaved={() => { void load(); void loadFields(selectedId); }} />
-              </div>
-            ) : null}
-          </div>
+          <MobileSheet
+            open={sheetOpen}
+            onOpen={() => setSheetOpen(true)}
+            onClose={() => setSheetOpen(false)}
+            title={`${String(filtered.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === selectedBlock.id)?.properties?.local_name || selectedBlock.name)} · ${selectedBlock.areaDka ?? "?"} дка`}
+            onClear={() => { setSelectedBlock(null); setSheetOpen(false); }}
+          >
+            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => { setSelectedBlock(null); setSheetOpen(false); }} onSaved={() => { void load(); void loadFields(selectedId); }} />
+          </MobileSheet>
         ) : null}
       </div>
+      {query.trim() && mobile ? (
+        <div className="fixed inset-x-0 z-[640] max-h-64 overflow-auto bg-white shadow lg:hidden" style={{ top: "var(--mobile-top)" }}>
+          {matches.length === 0 ? <p className="px-3 py-3 text-sm text-black/50">Няма такава нива.</p> : null}
+          <ul>
+            {matches.map((feature) => {
+              const id = String(feature.properties?.field_id ?? feature.id ?? "");
+              const name = String(feature.properties?.local_name || feature.properties?.block_name);
+              return (
+                <li key={id} className="border-b border-black/5">
+                  <button className="flex w-full items-center justify-between px-3 py-3 text-left" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(false); setQuery(""); }}>
+                    <span>
+                      <span className="block font-medium">{name}</span>
+                      <span className="text-xs text-black/50">{String(feature.properties?.crop || "Неопределено")}</span>
+                    </span>
+                    <span className="text-sm">{String(feature.properties?.area_dka ?? "")} дка</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
       {menu ? (
         <div className="fixed inset-0 z-[700] bg-black/40 lg:hidden" onClick={() => setMenu(false)}>
           <div className="h-full w-[min(20rem,100vw)] overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>

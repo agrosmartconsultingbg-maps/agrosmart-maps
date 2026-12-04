@@ -172,6 +172,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState("");
+  const [big, setBig] = useState("");
 
   async function load() {
     const supabase = getSupabaseBrowserClient();
@@ -664,7 +665,11 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
                     {item.recommendation ? <div className="mt-1 text-black/70">Препоръка: {item.recommendation}</div> : null}
                     {(item.photos ?? []).length > 0 ? (
                       <div className="mt-2 flex flex-wrap gap-2">
-                        {(item.photos ?? []).map((path) => photos[path] ? <a key={path} href={photos[path]} target="_blank" rel="noreferrer"><img className="h-16 w-16 rounded object-cover" src={photos[path]} alt="" /></a> : null)}
+                        {(item.photos ?? []).map((path) => photos[path] ? (
+                          <button key={path} className="overflow-hidden rounded" type="button" onClick={() => setBig(photos[path])}>
+                            <img className="h-28 w-28 object-cover" src={photos[path]} alt="Снимка от огледа" />
+                          </button>
+                        ) : null)}
                       </div>
                     ) : null}
                     <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
@@ -681,6 +686,14 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         </>
         ) : null}
       </div>
+      {big ? (
+        <div className="fixed inset-0 z-[800] flex flex-col bg-black/90" onClick={() => setBig("")}>
+          <div className="flex justify-end p-3">
+            <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={() => setBig("")}>Затвори</button>
+          </div>
+          <img className="mx-auto max-h-[80vh] max-w-full object-contain" src={big} alt="Снимка от огледа" />
+        </div>
+      ) : null}
     </aside>
   );
 }
