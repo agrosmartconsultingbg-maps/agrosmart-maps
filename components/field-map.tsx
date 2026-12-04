@@ -311,6 +311,7 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
 
   useEffect(() => {
     let cancelled = false;
+    let observer: ResizeObserver | undefined;
     async function mount() {
       const L = await import("leaflet");
       await import("leaflet/dist/leaflet.css");
@@ -327,11 +328,14 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
         maxZoom: 19,
       }).addTo(map.current);
       setReady(true);
+      observer = new ResizeObserver(() => map.current?.invalidateSize());
+      observer.observe(host.current);
       setTimeout(() => map.current?.invalidateSize(), 150);
     }
     void mount();
     return () => {
       cancelled = true;
+      observer?.disconnect();
       clearDraft();
       map.current?.remove();
       map.current = null;
@@ -764,7 +768,37 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
   }
 
   return (
-    <div className={tall ? "relative h-full" : "relative"}>
+    <div className={tall ? "relative h-full" : "flex h-full min-h-0 flex-col"}>
+      {!tall ? (
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          {mode === "view" ? (
+            <>
+              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startDraw}>Нова нива</button>
+              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startMeasure}>Разстояние</button>
+              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startArea}>Площ</button>
+              {highlightId ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startEdit}>Граници</button> : null}
+              {highlightId ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startPoi}>Точка</button> : null}
+              {canRestore ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => void restoreGeom()}>Върни границите</button> : null}
+              {highlightId ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
+              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void undoCut()}>Назад</button>
+              {highlightId ? <button className="rounded border border-red-200 bg-white px-2 py-1 text-xs text-red-700" type="button" disabled={busy} onClick={() => void removeField()}>Изтрий</button> : null}
+            </>
+          ) : (
+            <>
+              {mode === "draw" || mode === "edit" ? <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
+              {canUndo ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={undo}>Назад</button> : null}
+              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={cancel}>Откажи</button>
+            </>
+          )}
+          <span className="ml-auto flex gap-1">
+            {(mode === "measure" || mode === "area") ? <span className="px-2 py-1 text-xs">{mode === "area" ? `${formatDka(area)} дка · ${formatDistance(distance)}` : formatDistance(distance)}</span> : null}
+            <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => { if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] }); }}>Всички</button>
+            <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => map.current?.zoomIn()}>+</button>
+            <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => map.current?.zoomOut()}>−</button>
+          </span>
+        </div>
+      ) : null}
+      <div className={tall ? "relative h-full" : "relative min-h-0 flex-1"}>
       {tall && mode !== "view" ? (
         <div className="absolute left-0 right-0 top-0 z-[500] flex items-center justify-between bg-white/95 px-3 py-2 text-sm shadow">
           <div className="text-xs">{mode === "draw" ? `Нова нива · ${pointCount} точки` : mode === "poi" ? "Точка" : mode === "measure" ? `Разстояние · ${formatDistance(distance)}` : mode === "area" ? `Площ · ${formatDka(area)} дка · ${formatDistance(distance)}` : `Граници · ${pointCount} точки`}</div>
@@ -775,27 +809,6 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
           </div>
         </div>
       ) : null}
-      <div className={`absolute left-14 top-3 z-[500] flex max-w-[calc(100%-4.5rem)] flex-wrap gap-2 ${tall ? "hidden" : ""}`}>
-        {mode === "view" ? (
-          <>
-            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startDraw}>Нова нива</button>
-            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startMeasure}>Разстояние</button>
-            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startArea}>Площ</button>
-            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startEdit}>Граници</button> : null}
-            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={startPoi}>Точка</button> : null}
-            {canRestore ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={() => void restoreGeom()}>Върни границите</button> : null}
-            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
-            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" disabled={busy} onClick={() => void undoCut()}>Назад</button>
-            {highlightId ? <button className="rounded bg-white px-2 py-1 text-xs text-red-700 shadow" type="button" disabled={busy} onClick={() => void removeField()}>Изтрий</button> : null}
-          </>
-        ) : (
-          <>
-            {mode === "draw" || mode === "edit" ? <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white shadow" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
-            {canUndo ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={undo}>Назад</button> : null}
-            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={cancel}>Откажи</button>
-          </>
-        )}
-      </div>
       {tall ? (
         <>
           <div className={`absolute left-3 z-[500] flex flex-col gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
@@ -823,11 +836,8 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
           </div>
         </>
       ) : null}
-      {(mode === "measure" || mode === "area") && !tall ? (
-        <div className="absolute left-14 top-12 z-[500] rounded bg-white px-2 py-1 text-sm shadow">{mode === "area" ? `${formatDka(area)} дка · ${formatDistance(distance)}` : formatDistance(distance)}</div>
-      ) : null}
-      {note ? <p className="absolute bottom-3 left-14 z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow">{note}</p> : null}
-      <div ref={host} className={tall ? "h-full w-full" : "h-72 w-full rounded-lg border border-black/10 sm:h-[32rem]"} />
+      <div ref={host} className={tall ? "h-full w-full" : "h-full min-h-[24rem] w-full rounded-lg border border-black/10"} />
+      {note ? <p className={`absolute z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow ${tall ? "bottom-[calc(6.5rem+var(--sheet,0px)+env(safe-area-inset-bottom))] left-16" : "bottom-3 left-3"}`}>{note}</p> : null}
       {hover && mode === "view" ? (
         <div className="pointer-events-none absolute z-[500] rounded bg-white/95 px-2 py-1 text-xs shadow" style={{ left: hover.x + 12, top: hover.y + 12 }}>
           <div className="font-medium">{hover.name}</div>
@@ -878,6 +888,7 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
           </ul>
         </div>
       ) : null}
+      </div>
     </div>
   );
 }

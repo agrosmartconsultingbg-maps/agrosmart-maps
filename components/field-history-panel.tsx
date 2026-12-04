@@ -720,7 +720,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   const harvestBlocked = harvestAfter ? harvestAfter >= today() : false;
 
   return (
-    <aside className="flex h-auto flex-col overflow-hidden bg-white lg:h-[32rem] lg:max-h-[32rem] lg:rounded-lg lg:border lg:border-black/10">
+    <aside className="flex h-auto flex-col overflow-hidden bg-white lg:h-full lg:max-h-full lg:rounded-lg lg:border lg:border-black/10">
       <div className="flex items-start justify-between gap-3 border-b border-black/10 px-4 py-3">
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg">{localName || name}</h2>

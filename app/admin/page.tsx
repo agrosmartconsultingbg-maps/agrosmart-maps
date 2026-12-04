@@ -6,6 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
+import { FieldList } from "@/components/field-list";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ZipUpload } from "@/components/zip-upload";
 import { downloadReport, downloadYearReport } from "@/lib/report";
@@ -289,14 +290,6 @@ export default function AdminPage() {
     setMenu(false);
   }
 
-  async function exportReport() {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase || !selected) return;
-    const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: selected.id });
-    if (reportError) { setError(reportError.message); return; }
-    downloadReport(`${selected.name}.csv`, (data ?? []) as Record<string, string | number | null>[]);
-  }
-
   async function addAccount(event: FormEvent) {
     event.preventDefault();
     const admin = getSupabaseBrowserClient();
@@ -508,55 +501,46 @@ export default function AdminPage() {
               onYear={(value) => { setYear(value); void loadFields(selectedId, value); }}
               onNewYear={() => void createYear()}
               onDeleteYear={() => void deleteYear()}
-              onExportYear={() => void exportYear()}
+              onExportYear={() => void openYear()}
             />
-            {query && matches.length > 0 ? (
-              <ul className="absolute z-10 mt-1 w-full rounded border border-black/10 bg-white text-sm shadow">
-                {matches.map((feature) => {
-                  const id = String(feature.properties?.field_id ?? feature.id ?? "");
-                  return (
-                    <li key={id}>
-                      <button className="w-full px-3 py-2 text-left hover:bg-black/5" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setQuery(""); }}>
-                        {String(feature.properties?.block_name)} · {String(feature.properties?.area_dka ?? "")} дка
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
           </div>
-          <div className="grid gap-4 xl:grid-cols-[22rem_1fr_22rem]">
-            {selectedBlock ? (
-              <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
-            ) : (
-              <p className="hidden text-sm text-black/50 xl:block">Кликни блок, за да видиш обработките.</p>
-            )}
-            {!mobile ? <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} /> : <div className="h-[32rem]" />}
-            <div className="max-h-[70vh] overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm">Записи за {selected?.name ?? "стопанството"}</h2>
-              <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
+          <div className="grid h-[calc(100dvh-11rem)] min-h-[32rem] gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_22rem]">
+            <div className="min-h-0 max-h-80 overflow-hidden xl:max-h-none">
+              <FieldList data={filtered} selectedId={selectedBlock?.id} onSelect={setSelectedBlock} />
             </div>
-            {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
-            {Object.entries(showAll ? activity.reduce<Record<string, ActivityRow[]>>((acc, item) => { const key = dayLabel(item.created_at); acc[key] = acc[key] ?? []; acc[key].push(item); return acc; }, {}) : groups).map(([day, items]) => (
-              <section key={day} className="mt-3">
-                <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
-                <ul className="mt-1 divide-y divide-black/5">
-                  {items.map((item) => (
-                    <li key={item.id} className="py-2 text-sm">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <div className="font-medium">{item.who}</div>
-                        <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
-                      </div>
-                      <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
-                    </li>
+            <div className="min-h-0">
+              {!mobile ? <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} /> : <div className="h-full" />}
+            </div>
+            <div className="min-h-0 overflow-hidden">
+              {selectedBlock ? (
+                <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
+              ) : (
+                <div className="h-full overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm">Записи за {selected?.name ?? "стопанството"}</h2>
+                    <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
+                  </div>
+                  {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+                  {Object.entries(showAll ? activity.reduce<Record<string, ActivityRow[]>>((acc, item) => { const key = dayLabel(item.created_at); acc[key] = acc[key] ?? []; acc[key].push(item); return acc; }, {}) : groups).map(([day, items]) => (
+                    <section key={day} className="mt-3">
+                      <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
+                      <ul className="mt-1 divide-y divide-black/5">
+                        {items.map((item) => (
+                          <li key={item.id} className="py-2 text-sm">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <div className="font-medium">{item.who}</div>
+                              <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                            </div>
+                            <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   ))}
-                </ul>
-              </section>
-            ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-        </div>
         <div className="grid gap-4 border-t border-black/10 pt-4 lg:grid-cols-3">
 <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={createClient}>
             <h2 className="text-sm">Ново стопанство</h2>
@@ -566,7 +550,7 @@ export default function AdminPage() {
           </form>
           <div className="flex flex-wrap gap-3 text-sm">
             <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
-            <button className="underline" type="button" onClick={() => void exportReport()}>Отчет</button>
+            <button className="underline" type="button" onClick={() => void openDiary()}>Отчет</button>
             <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
           </div>
           <ZipUpload onLoaded={async (result) => {
@@ -612,7 +596,7 @@ export default function AdminPage() {
           ) : null}
           {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
-
+        </div>
         </div>
       </section>
     </main>
