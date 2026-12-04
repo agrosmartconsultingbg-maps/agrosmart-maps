@@ -11,8 +11,9 @@ import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
 import { MobileSheet } from "@/components/mobile-sheet";
-import { readCache, saveCache } from "@/lib/offline";
+import { readCache, saveCache, online } from "@/lib/offline";
 import { warmHistories } from "@/lib/field-cache";
+import { FarmDiary, type ReportRow } from "@/components/farm-diary";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -52,8 +53,9 @@ export default function MapPage() {
   const [menuTab, setMenuTab] = useState<"fields" | "farm">("fields");
   const [mobile, setMobile] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [diary, setDiary] = useState<ReportRow[] | null>(null);
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
-  const matches = filtered.features.slice(0, 8);
+  const matches = filtered.features.slice(0, 30);
   const groups = activity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
     acc[key] = acc[key] ?? [];
@@ -78,6 +80,11 @@ export default function MapPage() {
       saveCache("my-fields", geojson);
       const ids = geojson.features.map((feature) => String(feature.properties?.field_id ?? "")).filter(Boolean);
       void warmHistories(ids, season);
+      if (farmId) {
+        void supabase.rpc("farm_report", { p_client_id: farmId }).then(({ data: report }) => {
+          if (report) saveCache(`report:${farmId}`, report);
+        });
+      }
       setError("");
     }
     setFields({
@@ -188,6 +195,27 @@ export default function MapPage() {
     downloadYearReport(`godina-${year}.csv`, (data ?? []) as Record<string, string | number | null>[]);
   }
 
+  async function openDiary() {
+    const supabase = getSupabaseBrowserClient();
+    const reportClient = clientId || activity[0]?.client_id;
+    if (!reportClient) return;
+    const cached = readCache<ReportRow[]>(`report:${reportClient}`);
+    if (!supabase || !online()) {
+      setDiary(cached ?? []);
+      setMenu(false);
+      return;
+    }
+    const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: reportClient });
+    if (reportError || !data) {
+      if (cached) { setDiary(cached); setMenu(false); return; }
+      setError(reportError?.message ?? "Няма отчет");
+      return;
+    }
+    saveCache(`report:${reportClient}`, data);
+    setDiary(data as ReportRow[]);
+    setMenu(false);
+  }
+
   async function exportReport() {
     const supabase = getSupabaseBrowserClient();
     const reportClient = clientId || activity[0]?.client_id;
@@ -295,7 +323,7 @@ export default function MapPage() {
             </div>
             ) : (
             <div className="space-y-4 p-3">
-              <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void exportReport()}>Отчет за стопанството</button>
+              <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void openDiary()}>Дневник на стопанството</button>
               <section>
                 <h2 className="text-sm">История на стопанството</h2>
                 {activity.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
@@ -322,6 +350,7 @@ export default function MapPage() {
           </div>
         </div>
       ) : null}
+      {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => downloadReport("otchet.csv", diary as Record<string, string | number | null>[])} /> : null}
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div>
           <p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Агро Смарт Консултинг</p>

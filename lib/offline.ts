@@ -1,7 +1,8 @@
 const CACHE = "agrosmart-cache";
 const QUEUE = "agrosmart-queue";
 
-export type OfflineJob = { id: string; fn: string; args: Record<string, unknown> };
+export type OfflineFile = { bucket: string; blobKey: string; path: string };
+export type OfflineJob = { id: string; fn: string; args: Record<string, unknown>; files?: OfflineFile[] };
 
 export function saveCache(key: string, value: unknown) {
   try { localStorage.setItem(`${CACHE}:${key}`, JSON.stringify(value)); } catch { /* full storage */ }

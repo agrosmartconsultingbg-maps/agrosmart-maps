@@ -12,8 +12,9 @@ import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
 import { MobileSheet } from "@/components/mobile-sheet";
-import { readCache, saveCache } from "@/lib/offline";
+import { readCache, saveCache, online } from "@/lib/offline";
 import { warmHistories } from "@/lib/field-cache";
+import { FarmDiary, type ReportRow } from "@/components/farm-diary";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -68,12 +69,13 @@ export default function AdminPage() {
   const [mobile, setMobile] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [diary, setDiary] = useState<ReportRow[] | null>(null);
 
   const selected = clients.find((client) => client.id === selectedId);
   const people = accounts.filter((account) => account.client_id === selectedId);
   const farmActivity = activity.filter((item) => !selectedId || item.client_id === selectedId);
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
-  const matches = filtered.features.slice(0, 8);
+  const matches = filtered.features.slice(0, 30);
   const groups = farmActivity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
     acc[key] = acc[key] ?? [];
@@ -134,6 +136,9 @@ export default function AdminPage() {
       saveCache(`fields:${id}`, collection);
       const ids = collection.features.map((feature) => String(feature.properties?.field_id ?? "")).filter(Boolean);
       void warmHistories(ids, season);
+      void supabase.rpc("farm_report", { p_client_id: id }).then(({ data: report }) => {
+        if (report) saveCache(`report:${id}`, report);
+      });
       setError("");
     }
     setFields({
@@ -231,6 +236,26 @@ export default function AdminPage() {
     const { data, error: reportError } = await supabase.rpc("year_report", { p_client_id: selected.id, p_season: year });
     if (reportError) { setError(reportError.message); return; }
     downloadYearReport(`${selected.name}-${year}.csv`, (data ?? []) as Record<string, string | number | null>[]);
+  }
+
+  async function openDiary() {
+    const supabase = getSupabaseBrowserClient();
+    if (!selected) return;
+    const cached = readCache<ReportRow[]>(`report:${selected.id}`);
+    if (!supabase || !online()) {
+      setDiary(cached ?? []);
+      setMenu(false);
+      return;
+    }
+    const { data, error: reportError } = await supabase.rpc("farm_report", { p_client_id: selected.id });
+    if (reportError || !data) {
+      if (cached) { setDiary(cached); setMenu(false); return; }
+      setError(reportError?.message ?? "Няма отчет");
+      return;
+    }
+    saveCache(`report:${selected.id}`, data);
+    setDiary(data as ReportRow[]);
+    setMenu(false);
   }
 
   async function exportReport() {
@@ -400,7 +425,7 @@ export default function AdminPage() {
               </form>
               <div className="flex flex-wrap gap-2 text-sm">
                 <button className="rounded border border-black/10 px-3 py-2" type="button" onClick={() => void renameFarm()}>Преименувай</button>
-                <button className="rounded bg-[#234237] px-3 py-2 text-white" type="button" onClick={() => void exportReport()}>Отчет</button>
+                <button className="rounded bg-[#234237] px-3 py-2 text-white" type="button" onClick={() => void openDiary()}>Дневник</button>
                 <button className="rounded border border-red-200 px-3 py-2 text-red-700" type="button" onClick={() => void removeFarm()}>Изтрий стопанство</button>
               </div>
               <section>
@@ -475,6 +500,7 @@ export default function AdminPage() {
           </div>
         </div>
       ) : null}
+      {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => downloadReport(`${selected?.name ?? "otchet"}.csv`, diary as Record<string, string | number | null>[])} /> : null}
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
         <div className="flex items-center gap-3">

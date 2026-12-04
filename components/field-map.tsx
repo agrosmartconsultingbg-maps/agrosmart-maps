@@ -800,10 +800,10 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
         <>
           <div className={`absolute left-3 z-[500] flex flex-col gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
             <button className="grid h-11 w-11 place-items-center rounded-full bg-white text-lg shadow" type="button" onClick={() => map.current?.locate({ setView: true, maxZoom: 17 })}>⌖</button>
-            <button className={`flex h-11 items-center rounded-full px-3 text-sm shadow ${tools ? "bg-[#e8b923]" : "bg-white"}`} type="button" onClick={() => setTools((value) => !value)}>Инструменти</button>
+            <button className={`flex w-11 flex-col items-center rounded-2xl py-1.5 text-[10px] leading-tight shadow ${tools ? "bg-[#e8b923]" : "bg-white"}`} type="button" onClick={() => setTools((value) => !value)}><span className="text-lg leading-none">▢</span>Инстр.</button>
           </div>
           {tools && mode === "view" ? (
-            <div className="absolute left-3 top-[7.25rem] z-[500] flex w-44 flex-col gap-1 rounded-lg bg-white p-2 text-sm shadow">
+            <div className="absolute left-3 top-[8.25rem] z-[500] flex w-44 flex-col gap-1 rounded-lg bg-white p-2 text-sm shadow">
               <button className="rounded px-3 py-2 text-left" type="button" onClick={() => { startMeasure(); setTools(false); }}>Разстояние</button>
               <button className="rounded px-3 py-2 text-left" type="button" onClick={() => { startArea(); setTools(false); }}>Площ</button>
               {!highlightId ? <p className="px-3 py-1 text-xs text-black/50">За останалите: кликни нива.</p> : null}

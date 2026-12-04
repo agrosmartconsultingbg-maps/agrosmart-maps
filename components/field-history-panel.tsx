@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { historyKey, keepSigned, urlsFor } from "@/lib/field-cache";
-import { readCache, saveCache } from "@/lib/offline";
+import { online, queueJob, readCache, saveBlob, saveCache, type OfflineFile } from "@/lib/offline";
 
 const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
 
@@ -172,7 +172,8 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState("");
-  const [big, setBig] = useState("");
+  const [gallery, setGallery] = useState<string[]>([]);
+  const [photoAt, setPhotoAt] = useState(0);
 
   async function load() {
     const supabase = getSupabaseBrowserClient();
@@ -236,6 +237,25 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   useEffect(() => {
     void load();
   }, [fieldId, season]);
+
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    window.addEventListener("agrosmart-synced", refresh);
+    return () => window.removeEventListener("agrosmart-synced", refresh);
+  }, [fieldId, season]);
+
+  function networkDown(message = "") {
+    return !online() || /fetch|network|offline/i.test(message);
+  }
+
+  function remember(kind: "treatments" | "visits", item: Treatment | Visit) {
+    if (kind === "treatments") setTreatments((current) => [item as Treatment, ...current]);
+    else setVisits((current) => [item as Visit, ...current]);
+    const key = historyKey(fieldId, season || "");
+    const cached = readCache<Record<string, unknown>>(key) ?? { client_id: clientId };
+    const list = Array.isArray(cached[kind]) ? cached[kind] as { id: string }[] : [];
+    saveCache(key, { ...cached, [kind]: [item, ...list] });
+  }
 
   async function uploadFiles(files: FileList | null, bucket: string) {
     const supabase = getSupabaseBrowserClient();
@@ -323,11 +343,42 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     if (!supabase) return;
     setBusy(true);
     setError("");
-    const { error: saveError } = await supabase.rpc("add_treatment", {
-      p_field_id: fieldId,
-      ...treatmentPayload(new FormData(form)),
+    const payload = { p_field_id: fieldId, ...treatmentPayload(new FormData(form)) };
+    const pending = (): Treatment => ({
+      id: `local-${crypto.randomUUID()}`,
+      season: payload.p_season,
+      operation_type: payload.p_operation_type,
+      product: payload.p_product || null,
+      norm: payload.p_norm || null,
+      treatment_date: payload.p_treatment_date,
+      notes: payload.p_notes || null,
+      bbch: payload.p_bbch || null,
+      area_dka: payload.p_area_dka,
+      wind: payload.p_wind || null,
+      temp_c: payload.p_temp_c || null,
+      humidity: payload.p_humidity || null,
+      yield_kg: payload.p_yield_kg,
+      phi_days: payload.p_phi_days,
+      water_mm: payload.p_water_mm,
+      who: "чака връзка",
     });
+    if (!online()) {
+      queueJob({ fn: "add_treatment", args: payload });
+      remember("treatments", pending());
+      form.reset();
+      setBusy(false);
+      setDone("Записано на телефона. Ще тръгне щом има мрежа.");
+      return;
+    }
+    const { error: saveError } = await supabase.rpc("add_treatment", payload);
     setBusy(false);
+    if (saveError && networkDown(saveError.message)) {
+      queueJob({ fn: "add_treatment", args: payload });
+      remember("treatments", pending());
+      form.reset();
+      setDone("Записано на телефона. Ще тръгне щом има мрежа.");
+      return;
+    }
     if (saveError) { setError(saveError.message); return; }
     form.reset();
     setDone("Записано.");
@@ -367,19 +418,62 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     const values = new FormData(form);
+    const fileList = form.querySelector<HTMLInputElement>("input[name=photos]")?.files ?? null;
+    const payload = {
+      p_field_id: fieldId,
+      p_visit_date: String(values.get("date") ?? today()),
+      p_observation: String(values.get("observation") ?? ""),
+      p_recommendation: String(values.get("recommendation") ?? ""),
+      p_photos: [] as string[],
+      p_season: season || cropSeason,
+    };
     setBusy(true);
     setError("");
-    try {
-      const uploaded = await uploadFiles(form.querySelector<HTMLInputElement>("input[name=photos]")?.files ?? null, "visit-photos");
-      const { error: saveError } = await supabase.rpc("add_visit", {
-        p_field_id: fieldId,
-        p_visit_date: String(values.get("date") ?? today()),
-        p_observation: String(values.get("observation") ?? ""),
-        p_recommendation: String(values.get("recommendation") ?? ""),
-        p_photos: uploaded,
-        p_season: season || cropSeason,
+    if (!online()) {
+      if (fileList && fileList.length > 0 && !clientId) {
+        setBusy(false);
+        setError("Снимка без мрежа става, след като нивата е отворена веднъж с интернет.");
+        return;
+      }
+      const files: OfflineFile[] = [];
+      for (const file of Array.from(fileList ?? [])) {
+        const path = `${clientId}/${fieldId}/${crypto.randomUUID()}-${file.name}`;
+        await saveBlob(`visit-photos:${path}`, file);
+        files.push({ bucket: "visit-photos", blobKey: `visit-photos:${path}`, path });
+        setPhotos((current) => ({ ...current, [path]: URL.createObjectURL(file) }));
+      }
+      queueJob({ fn: "add_visit", args: payload, files });
+      remember("visits", {
+        id: `local-${crypto.randomUUID()}`,
+        visit_date: payload.p_visit_date,
+        observation: payload.p_observation || null,
+        recommendation: payload.p_recommendation || null,
+        photos: files.map((file) => file.path),
+        who: "чака връзка",
       });
+      form.reset();
       setBusy(false);
+      setDone("Записано на телефона. Ще тръгне щом има мрежа.");
+      return;
+    }
+    try {
+      const uploaded = await uploadFiles(fileList, "visit-photos");
+      const { error: saveError } = await supabase.rpc("add_visit", { ...payload, p_photos: uploaded });
+      setBusy(false);
+      if (saveError && networkDown(saveError.message)) {
+        queueJob({ fn: "add_visit", args: { ...payload, p_photos: uploaded } });
+        remember("visits", {
+          id: `local-${crypto.randomUUID()}`,
+          visit_date: payload.p_visit_date,
+          observation: payload.p_observation || null,
+          recommendation: payload.p_recommendation || null,
+          photos: uploaded,
+          who: "чака връзка",
+        });
+        form.reset();
+        setDone("Записано на телефона. Ще тръгне щом има мрежа.");
+        return;
+      }
       if (saveError) { setError(saveError.message); return; }
       form.reset();
       setDone("Записано.");
@@ -387,6 +481,20 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
       onSaved?.();
     } catch (caught) {
       setBusy(false);
+      if (networkDown(caught instanceof Error ? caught.message : "")) {
+        queueJob({ fn: "add_visit", args: payload });
+        remember("visits", {
+          id: `local-${crypto.randomUUID()}`,
+          visit_date: payload.p_visit_date,
+          observation: payload.p_observation || null,
+          recommendation: payload.p_recommendation || null,
+          photos: [],
+          who: "чака връзка",
+        });
+        form.reset();
+        setDone("Текстът е записан на телефона. Снимката не мина без мрежа.");
+        return;
+      }
       setError(caught instanceof Error ? caught.message : "Снимката не мина.");
     }
   }
@@ -590,10 +698,12 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
                     <div className="text-black/70">{treatmentLine(item)}</div>
                     {item.notes ? <div className="mt-1">{item.notes}</div> : null}
                     <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
+                    {item.id.startsWith("local-") ? null : (
                     <div className="mt-2 flex gap-2">
                       <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => setEditing(item.id)}>Промени</button>
                       <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
                     </div>
+                    )}
                   </>
                 )}
               </li>
@@ -666,17 +776,23 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
                     {(item.photos ?? []).length > 0 ? (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {(item.photos ?? []).map((path) => photos[path] ? (
-                          <button key={path} className="overflow-hidden rounded" type="button" onClick={() => setBig(photos[path])}>
+                          <button key={path} className="overflow-hidden rounded" type="button" onClick={() => {
+                            const urls = visits.flatMap((visit) => (visit.photos ?? []).map((itemPath) => photos[itemPath]).filter(Boolean));
+                            setGallery(urls);
+                            setPhotoAt(Math.max(0, urls.indexOf(photos[path])));
+                          }}>
                             <img className="h-28 w-28 object-cover" src={photos[path]} alt="Снимка от огледа" />
                           </button>
                         ) : null)}
                       </div>
                     ) : null}
                     <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
+                    {item.id.startsWith("local-") ? null : (
                     <div className="mt-2 flex gap-2">
                       <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => setEditing(item.id)}>Промени</button>
                       <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeVisit(item.id)}>Изтрий</button>
                     </div>
+                    )}
                   </>
                 )}
               </li>
@@ -686,12 +802,26 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         </>
         ) : null}
       </div>
-      {big ? (
-        <div className="fixed inset-0 z-[800] flex flex-col bg-black/90" onClick={() => setBig("")}>
-          <div className="flex justify-end p-3">
-            <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={() => setBig("")}>Затвори</button>
+      {gallery.length > 0 ? (
+        <div
+          className="fixed inset-0 z-[800] flex flex-col bg-black/90"
+          onClick={(event) => { if (Number(event.currentTarget.dataset.moved ?? 0) < 30) setGallery([]); }}
+          onTouchStart={(event) => { event.currentTarget.dataset.x = String(event.touches[0]?.clientX ?? 0); event.currentTarget.dataset.moved = "0"; }}
+          onTouchEnd={(event) => {
+            const start = Number(event.currentTarget.dataset.x ?? 0);
+            const dx = (event.changedTouches[0]?.clientX ?? start) - start;
+            event.currentTarget.dataset.moved = String(Math.abs(dx));
+            if (dx > 40) setPhotoAt((index) => Math.max(0, index - 1));
+            else if (dx < -40) setPhotoAt((index) => Math.min(gallery.length - 1, index + 1));
+          }}
+        >
+          <div className="flex items-center justify-between p-3">
+            <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.max(0, index - 1)); }}>Назад</button>
+            <span className="text-sm text-white">{photoAt + 1} / {gallery.length}</span>
+            <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={() => setGallery([])}>Затвори</button>
+            <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.min(gallery.length - 1, index + 1)); }}>Напред</button>
           </div>
-          <img className="mx-auto max-h-[80vh] max-w-full object-contain" src={big} alt="Снимка от огледа" />
+          <img className="mx-auto max-h-[80vh] max-w-full object-contain" src={gallery[photoAt]} alt="Снимка от огледа" onClick={(event) => event.stopPropagation()} />
         </div>
       ) : null}
     </aside>
