@@ -108,6 +108,30 @@ export default function MapPage() {
     });
   }
 
+
+  function fieldFromBlock(name: string | null) {
+    if (!name || !fields) return null;
+    const feature = fields.geojson.features.find((item) => {
+      const block = String(item.properties?.block_name ?? "");
+      const local = String(item.properties?.local_name ?? "");
+      return block === name || local === name;
+    });
+    if (!feature) return null;
+    return {
+      id: String(feature.properties?.field_id ?? feature.id ?? ""),
+      name: String(feature.properties?.block_name ?? name),
+      areaDka: Number(feature.properties?.area_dka ?? 0),
+    };
+  }
+
+  function openRecord(item: ActivityRow) {
+    const field = fieldFromBlock(item.block);
+    if (!field) return;
+    setSelected(field);
+    setMenu(false);
+    setSheetOpen(false);
+  }
+
   async function loadActivity() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
@@ -262,7 +286,7 @@ export default function MapPage() {
           {query ? <button className="px-1 text-sm" type="button" onClick={() => setQuery("")}>✕</button> : null}
           <button className="px-2 text-sm" type="button" onClick={() => void signOut()}>Изход</button>
         </div>
-        {showCrops ? <div className="bg-[#f4f0e8] text-[#1c1916]"><CropBar scroll data={filtered} /></div> : null}
+        {showCrops ? <div className="bg-[#f4f0e8] text-[#1c1916]"><CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /></div> : null}
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selected ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={(field) => { setSelected(field); setSheetOpen(false); }} onChanged={() => void loadFields()} /> : null}
@@ -353,12 +377,14 @@ export default function MapPage() {
                     <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
                     <ul className="mt-1 divide-y divide-black/5">
                       {items.map((item) => (
-                        <li key={item.id} className="py-2 text-sm">
-                          <div className="flex items-baseline justify-between gap-3">
-                            <div className="font-medium">{item.who}</div>
-                            <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
-                          </div>
-                          <div className="text-black/70">{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                        <li key={item.id}>
+                          <button className="w-full py-2 text-left text-sm hover:bg-black/5 disabled:hover:bg-transparent" type="button" disabled={!item.block} onClick={() => openRecord(item)}>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <div className="font-medium">{item.who}</div>
+                              <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                            </div>
+                            <div className="text-black/70">{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -382,7 +408,7 @@ export default function MapPage() {
           <button className="text-sm underline" onClick={() => void signOut()}>Изход</button>
         </div>
       </header>
-      <div className="hidden lg:block"><CropBar data={filtered} /></div>
+      <div className="hidden lg:block"><CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /></div>
       <section className="hidden min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 lg:flex">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
@@ -418,12 +444,14 @@ export default function MapPage() {
                     <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
                     <ul className="mt-1 divide-y divide-black/5">
                       {items.map((item) => (
-                        <li key={item.id} className="py-2 text-sm">
-                          <div className="flex items-baseline justify-between gap-3">
-                            <div className="font-medium">{item.who}</div>
-                            <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
-                          </div>
-                          <div className="text-black/70">{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                        <li key={item.id}>
+                          <button className="w-full py-2 text-left text-sm hover:bg-black/5 disabled:hover:bg-transparent" type="button" disabled={!item.block} onClick={() => openRecord(item)}>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <div className="font-medium">{item.who}</div>
+                              <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                            </div>
+                            <div className="text-black/70">{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                          </button>
                         </li>
                       ))}
                     </ul>

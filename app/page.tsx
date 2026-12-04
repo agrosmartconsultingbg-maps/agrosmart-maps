@@ -37,7 +37,7 @@ export default function LoginPage() {
       <form className="w-full max-w-sm space-y-4 rounded-lg border border-black/10 bg-white/80 p-6" onSubmit={onSubmit}>
         <p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Агро Смарт Консултинг</p>
         <h1 className="text-2xl">Вход</h1>
-        <input className="w-full rounded border border-black/10 px-3 py-2" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input className="w-full rounded border border-black/10 px-3 py-2" type="email" placeholder="Имейл" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input className="w-full rounded border border-black/10 px-3 py-2" type="password" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required />
         <button className="w-full rounded bg-[#234237] px-4 py-2 text-sm text-white" disabled={busy}>{busy ? "Влизам..." : "Вход"}</button>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}

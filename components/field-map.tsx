@@ -780,7 +780,7 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
               {highlightId ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startPoi}>Точка</button> : null}
               {canRestore ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => void restoreGeom()}>Върни границите</button> : null}
               {highlightId ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
-              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void undoCut()}>Назад</button>
+              {canRestore ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void undoCut()}>Назад</button> : null}
               {highlightId ? <button className="rounded border border-red-200 bg-white px-2 py-1 text-xs text-red-700" type="button" disabled={busy} onClick={() => void removeField()}>Изтрий</button> : null}
             </>
           ) : (
@@ -824,7 +824,7 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId} onClick={() => { startPoi(); setTools(false); }}>Точка</button>
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void cutOut(); setTools(false); }}>Изрежи</button>
               <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!canRestore} onClick={() => { void restoreGeom(); setTools(false); }}>Върни границите</button>
-              <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void undoCut(); setTools(false); }}>Назад изрязване</button>
+              {canRestore ? <button className="rounded px-3 py-2 text-left" type="button" disabled={busy} onClick={() => { void undoCut(); setTools(false); }}>Назад изрязване</button> : null}
               <button className="rounded px-3 py-2 text-left text-red-700 disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void removeField(); setTools(false); }}>Изтрий нива</button>
             </div>
           ) : null}

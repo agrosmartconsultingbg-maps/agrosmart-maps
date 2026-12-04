@@ -6,7 +6,7 @@ export function filterFields(collection: GeoJSON.FeatureCollection | null, query
     const season = String(feature.properties?.crop_season ?? "");
     const needle = query.trim().toLowerCase();
     const blockOk = !needle || name.includes(needle) || local.includes(needle);
-    const cropOk = !crop || fieldCrop === crop;
+    const cropOk = !crop || (crop === "Неопределено" ? !fieldCrop.trim() : fieldCrop === crop);
     const yearOk = !year || !season || season === year;
     return blockOk && cropOk && yearOk;
   });

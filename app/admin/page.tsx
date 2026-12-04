@@ -64,6 +64,7 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [selectedBlock, setSelectedBlock] = useState<SelectedField | null>(null);
+  const [pendingBlock, setPendingBlock] = useState<string | null>(null);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [menu, setMenu] = useState(false);
   const [menuTab, setMenuTab] = useState<"fields" | "farm">("fields");
@@ -84,6 +85,37 @@ export default function AdminPage() {
     acc[key].push(item);
     return acc;
   }, {});
+
+
+  function fieldFromBlock(name: string | null, collection = fields) {
+    if (!name || !collection) return null;
+    const feature = collection.geojson.features.find((item) => {
+      const block = String(item.properties?.block_name ?? "");
+      const local = String(item.properties?.local_name ?? "");
+      return block === name || local === name;
+    });
+    if (!feature) return null;
+    return {
+      id: String(feature.properties?.field_id ?? feature.id ?? ""),
+      name: String(feature.properties?.block_name ?? name),
+      areaDka: Number(feature.properties?.area_dka ?? 0),
+    };
+  }
+
+  function openRecord(item: ActivityRow) {
+    if (item.client_id && item.client_id !== selectedId) {
+      setSelectedId(item.client_id);
+      setShowAll(false);
+      setPendingBlock(item.block);
+      setMenu(false);
+      return;
+    }
+    const field = fieldFromBlock(item.block);
+    if (!field) return;
+    setSelectedBlock(field);
+    setMenu(false);
+    setSheetOpen(false);
+  }
 
   async function load() {
     const supabase = getSupabaseBrowserClient();
@@ -185,6 +217,13 @@ export default function AdminPage() {
   useEffect(() => {
     if (ready && selectedId) void loadFields(selectedId, "");
   }, [ready, selectedId]);
+
+  useEffect(() => {
+    if (!pendingBlock || !fields) return;
+    const field = fieldFromBlock(pendingBlock);
+    if (field) setSelectedBlock(field);
+    setPendingBlock(null);
+  }, [fields, pendingBlock]);
 
   async function createClient(event: FormEvent) {
     event.preventDefault();
@@ -357,7 +396,7 @@ export default function AdminPage() {
           {query ? <button className="px-1 text-sm" type="button" onClick={() => setQuery("")}>✕</button> : null}
           <button className="px-2 text-sm" type="button" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
         </div>
-        {showCrops ? <div className="bg-[#f4f0e8] text-[#1c1916]"><CropBar scroll data={filtered} /></div> : null}
+        {showCrops ? <div className="bg-[#f4f0e8] text-[#1c1916]"><CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /></div> : null}
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selectedBlock ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={(field) => { setSelectedBlock(field); setSheetOpen(false); }} onChanged={() => void loadFields(selectedId)} /> : null}
@@ -454,12 +493,14 @@ export default function AdminPage() {
                     <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
                     <ul className="mt-1 divide-y divide-black/5">
                       {items.map((item) => (
-                        <li key={item.id} className="py-2 text-sm">
-                          <div className="flex items-baseline justify-between gap-3">
-                            <div className="font-medium">{item.who}</div>
-                            <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
-                          </div>
-                          <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                        <li key={item.id}>
+                          <button className="w-full py-2 text-left text-sm hover:bg-black/5 disabled:hover:bg-transparent" type="button" disabled={!item.block} onClick={() => openRecord(item)}>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <div className="font-medium">{item.who}</div>
+                              <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                            </div>
+                            <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -485,7 +526,7 @@ export default function AdminPage() {
           <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
         </div>
       </header>
-      <div className="hidden lg:block"><CropBar data={filtered} /></div>
+      <div className="hidden lg:block"><CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /></div>
       <section className="hidden space-y-4 p-4 sm:p-6 lg:block">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <div className="space-y-4">
@@ -526,12 +567,14 @@ export default function AdminPage() {
                       <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
                       <ul className="mt-1 divide-y divide-black/5">
                         {items.map((item) => (
-                          <li key={item.id} className="py-2 text-sm">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <div className="font-medium">{item.who}</div>
-                              <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
-                            </div>
-                            <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                          <li key={item.id}>
+                            <button className="w-full py-2 text-left text-sm hover:bg-black/5 disabled:hover:bg-transparent" type="button" disabled={!item.block} onClick={() => openRecord(item)}>
+                              <div className="flex items-baseline justify-between gap-3">
+                                <div className="font-medium">{item.who}</div>
+                                <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                              </div>
+                              <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                            </button>
                           </li>
                         ))}
                       </ul>
