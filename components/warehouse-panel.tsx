@@ -39,7 +39,10 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
       supabase.rpc("list_stock_moves", { p_client_id: clientId }),
     ]);
     if (stock.error) setError(stock.error.message);
-    else setItems((stock.data ?? []) as Item[]);
+    else {
+      setError("");
+      setItems((stock.data ?? []) as Item[]);
+    }
     if (!history.error) setMoves((history.data ?? []) as Move[]);
   }
 
@@ -47,11 +50,13 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
 
   async function receive(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const values = new FormData(event.currentTarget);
+    const values = new FormData(form);
     setBusy(true);
     setError("");
+    setDone("");
     const price = String(values.get("price") ?? "").trim();
     const { error: saveError } = await supabase.rpc("receive_stock", {
       p_client_id: clientId,
@@ -66,7 +71,7 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
     });
     setBusy(false);
     if (saveError) { setError(saveError.message); return; }
-    event.currentTarget.reset();
+    form.reset();
     setDone("Заприходено.");
     await load();
   }
