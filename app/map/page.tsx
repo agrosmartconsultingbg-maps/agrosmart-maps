@@ -7,6 +7,7 @@ import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
 import { FieldList } from "@/components/field-list";
+import { WarehousePanel } from "@/components/warehouse-panel";
 import { OfflineBanner } from "@/components/offline-banner";
 import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
@@ -55,6 +56,7 @@ export default function MapPage() {
   const [mobile, setMobile] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [diary, setDiary] = useState<ReportRow[] | null>(null);
+  const [warehouse, setWarehouse] = useState(false);
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
   const matches = filtered.features.slice(0, 30);
@@ -368,6 +370,7 @@ export default function MapPage() {
             </div>
             ) : (
             <div className="space-y-4 p-3">
+              <button className="w-full rounded border border-black/10 px-3 py-3 text-sm" type="button" onClick={() => { setWarehouse(true); setMenu(false); }}>Склад</button>
               <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void openDiary()}>Дневник на стопанството</button>
               <section>
                 <h2 className="text-sm">История на стопанството</h2>
@@ -397,6 +400,7 @@ export default function MapPage() {
           </div>
         </div>
       ) : null}
+      {warehouse && clientId ? <WarehousePanel clientId={clientId} onClose={() => setWarehouse(false)} /> : null}
       {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`godina-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport("otchet.csv", diary as Record<string, string | number | null>[])} /> : null}
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div>
@@ -404,6 +408,7 @@ export default function MapPage() {
           <h1 className="mt-1 text-2xl">Моите ниви</h1>
         </div>
         <div className="flex gap-3">
+          <button className="text-sm underline" onClick={() => setWarehouse(true)}>Склад</button>
           <button className="text-sm underline" onClick={() => void openDiary()}>Отчет</button>
           <button className="text-sm underline" onClick={() => void signOut()}>Изход</button>
         </div>

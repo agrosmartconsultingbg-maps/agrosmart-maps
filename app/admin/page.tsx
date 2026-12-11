@@ -7,6 +7,7 @@ import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
 import { FieldList } from "@/components/field-list";
+import { WarehousePanel } from "@/components/warehouse-panel";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ZipUpload } from "@/components/zip-upload";
 import { downloadReport, downloadYearReport } from "@/lib/report";
@@ -72,6 +73,7 @@ export default function AdminPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [diary, setDiary] = useState<ReportRow[] | null>(null);
+  const [warehouse, setWarehouse] = useState(false);
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
 
   const selected = clients.find((client) => client.id === selectedId);
@@ -481,6 +483,7 @@ export default function AdminPage() {
             </div>
             ) : (
             <div className="space-y-4 p-3">
+              <button className="w-full rounded border border-black/10 px-3 py-3 text-sm" type="button" onClick={() => { setWarehouse(true); setMenu(false); }}>Склад</button>
               <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void openDiary()}>Дневник на стопанството</button>
               <section>
                 <div className="flex items-center justify-between">
@@ -516,6 +519,7 @@ export default function AdminPage() {
           </div>
         </div>
       ) : null}
+      {warehouse && selectedId ? <WarehousePanel clientId={selectedId} onClose={() => setWarehouse(false)} /> : null}
       {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`${selected?.name ?? "godina"}-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport(`${selected?.name ?? "otchet"}.csv`, diary as Record<string, string | number | null>[])} /> : null}
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
@@ -593,6 +597,7 @@ export default function AdminPage() {
           </form>
           <div className="flex flex-wrap gap-3 text-sm">
             <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
+            <button className="underline" type="button" onClick={() => setWarehouse(true)}>Склад</button>
             <button className="underline" type="button" onClick={() => void openDiary()}>Отчет</button>
             <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
           </div>

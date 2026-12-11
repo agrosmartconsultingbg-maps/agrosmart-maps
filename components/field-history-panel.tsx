@@ -154,6 +154,9 @@ function addDays(date: string, days: number) {
 }
 
 export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onSaved }: Props) {
+  type StockItem = { id: string; name: string; kind: string; unit: string; quantity: number };
+  const [stock, setStock] = useState<StockItem[]>([]);
+  const [stockId, setStockId] = useState("");
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [soils, setSoils] = useState<Soil[]>([]);
@@ -201,6 +204,10 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     }
     if (fresh) saveCache(key, history);
     setTreatments(history.treatments ?? []);
+    if (history.client_id) {
+      const stockRes = await supabase.rpc("list_stock", { p_client_id: history.client_id });
+      if (!stockRes.error) setStock((stockRes.data ?? []) as StockItem[]);
+    }
     setVisits(history.visits ?? []);
     setSoils(history.soils ?? []);
     setCrop(history.crop ?? "");
@@ -362,7 +369,41 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     if (!supabase) return;
     setBusy(true);
     setError("");
-    const payload = { p_field_id: fieldId, ...treatmentPayload(new FormData(form)) };
+    const formData = new FormData(form);
+    const chosen = String(formData.get("stock") ?? stockId);
+    const dose = Number(formData.get("dose") ?? 0);
+    if (chosen) {
+      if (!online()) { setBusy(false); setError("Складът иска връзка. Заприходеното се изписва само онлайн."); return; }
+      const item = stock.find((row) => row.id === chosen);
+      if (!item) { setBusy(false); setError("Избери препарат от склада."); return; }
+      if (!dose || dose <= 0) { setBusy(false); setError(`Дозата е число в ${item.unit} на дка.`); return; }
+      const { error: saveError } = await supabase.rpc("add_treatment_from_stock", {
+        p_field_id: fieldId,
+        p_stock_item_id: chosen,
+        p_dose: dose,
+        p_area_dka: numOrNull(formData.get("area")) ?? areaDka,
+        p_season: String(formData.get("season") ?? ""),
+        p_operation_type: String(formData.get("operation") ?? ""),
+        p_treatment_date: String(formData.get("date") ?? today()),
+        p_notes: String(formData.get("notes") ?? ""),
+        p_bbch: String(formData.get("bbch") ?? ""),
+        p_wind: String(formData.get("wind") ?? ""),
+        p_temp_c: String(formData.get("temp") ?? ""),
+        p_humidity: String(formData.get("humidity") ?? ""),
+        p_yield_kg: numOrNull(formData.get("yield")),
+        p_phi_days: intOrNull(formData.get("phi")),
+        p_water_mm: numOrNull(formData.get("water")),
+      });
+      setBusy(false);
+      if (saveError) { setError(saveError.message); return; }
+      form.reset();
+      setStockId("");
+      setDone("Записано и изписано от склада.");
+      await load();
+      onSaved?.();
+      return;
+    }
+    const payload = { p_field_id: fieldId, ...treatmentPayload(formData) };
     const pending = (): Treatment => ({
       id: `local-${crypto.randomUUID()}`,
       season: payload.p_season,
@@ -454,7 +495,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const { error: saveError } = await supabase.rpc("delete_treatment", { p_id: id });
+    const { error: saveError } = await supabase.rpc("delete_treatment_stock", { p_id: id });
     if (saveError) { setError(saveError.message); return; }
     await load();
     onSaved?.();
@@ -673,9 +714,23 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
         <OperationPick value={item?.operation_type} />
         <div className="grid grid-cols-2 gap-2">
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item?.product ?? ""} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="norm" placeholder="Доза" defaultValue={item?.norm ?? ""} />
+          {item ? (
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item.product ?? ""} />
+          ) : (
+            <select className="min-w-0 rounded border border-black/10 px-2 py-2 text-base" name="stock" value={stockId} onChange={(event) => setStockId(event.target.value)}>
+              <option value="">От склада</option>
+              {stock.filter((row) => row.quantity > 0).map((row) => (
+                <option key={row.id} value={row.id}>{row.name} · {row.quantity} {row.unit}</option>
+              ))}
+            </select>
+          )}
+          {item ? (
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="norm" placeholder="Доза" defaultValue={item.norm ?? ""} />
+          ) : (
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="dose" type="number" min="0" step="0.001" placeholder={stock.find((row) => row.id === stockId) ? `Доза ${stock.find((row) => row.id === stockId)?.unit}/дка` : "Доза на дка"} />
+          )}
         </div>
+        {!item && stock.length === 0 ? <p className="text-xs text-black/50">Складът е празен. Първо заприходи покупката от меню Склад.</p> : null}
         <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="notes" placeholder="Бележка" defaultValue={item?.notes ?? ""} rows={2} />
         <details className="rounded border border-black/10 px-2" {...(more ? { open: true } : {})}>
           <summary className="cursor-pointer py-2 text-sm">Още — фаза, време, добив</summary>
