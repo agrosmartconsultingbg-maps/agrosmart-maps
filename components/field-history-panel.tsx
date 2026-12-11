@@ -711,8 +711,17 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     const more = Boolean(item?.bbch || item?.wind || item?.temp_c || item?.humidity || item?.yield_kg || item?.phi_days || item?.water_mm);
     return (
       <>
-        <input className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
         <OperationPick value={item?.operation_type} />
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-black/60">
+            Обработени дка
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base text-black" name="area" type="number" min="0" step="0.01" placeholder="дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-black/60">
+            Дата
+            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base text-black" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
+          </label>
+        </div>
         <div className="grid grid-cols-2 gap-2">
           {item ? (
             <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item.product ?? ""} />
@@ -736,7 +745,6 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
           <summary className="cursor-pointer py-2 text-sm">Още — фаза, време, добив</summary>
           <div className="grid grid-cols-2 gap-2 pb-2">
             <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="bbch" placeholder="Фаза BBCH" defaultValue={item?.bbch ?? ""} />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="area" placeholder="Площ дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
             <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="season" placeholder="Сезон" defaultValue={item?.season ?? cropSeason} />
             <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="yield" placeholder="Добив кг/дка" defaultValue={item?.yield_kg ?? ""} />
             <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="phi" placeholder="Карантина дни" defaultValue={item?.phi_days ?? ""} />
