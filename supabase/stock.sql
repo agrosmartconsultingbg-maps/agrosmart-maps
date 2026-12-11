@@ -66,15 +66,35 @@ $$;
 revoke all on function public.can_stock(uuid) from public;
 grant execute on function public.can_stock(uuid) to authenticated;
 
-create or replace function public.list_stock(p_client_id uuid)
-returns table (id uuid, name text, kind text, unit text, quantity numeric, lot text, expires_on date)
+drop function if exists public.list_stock(uuid);
+
+create function public.list_stock(p_client_id uuid)
+returns table (
+  id uuid,
+  name text,
+  kind text,
+  unit text,
+  quantity numeric,
+  lot text,
+  expires_on date,
+  unit_price numeric,
+  invoice text
+)
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select s.id, s.name, s.kind, s.unit, s.quantity, s.lot, s.expires_on
+  select s.id, s.name, s.kind, s.unit, s.quantity, s.lot, s.expires_on,
+         last_in.unit_price, last_in.invoice
   from public.stock_items s
+  left join lateral (
+    select m.unit_price, m.invoice
+    from public.stock_moves m
+    where m.item_id = s.id and m.direction = 'in'
+    order by m.created_at desc
+    limit 1
+  ) last_in on true
   where s.client_id = p_client_id
     and public.can_stock(p_client_id)
   order by s.kind, s.name;
