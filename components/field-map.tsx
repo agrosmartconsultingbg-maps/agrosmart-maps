@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap, Marker as LeafletMarker, Polygon as LeafletPolygon, Polyline as LeafletPolyline } from "leaflet";
+import type { GeoJSON as LeafletGeoJSON, LayerGroup as LeafletLayerGroup, Map as LeafletMap, Marker as LeafletMarker, Polygon as LeafletPolygon, Polyline as LeafletPolyline } from "leaflet";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { online, queueJob } from "@/lib/offline";
 
@@ -11,6 +11,51 @@ type Point = { lat: number; lng: number };
 type Mode = "view" | "draw" | "edit" | "poi" | "measure" | "area";
 type Poi = { id: string; field_id: string; kind: string; label: string | null; lat: number; lng: number };
 const KINDS = ["Камък", "Проблемна зона", "Вход", "Друго"];
+
+function escapeHtml(value: string) {
+  return value
+    .split("&").join("&" + "amp;")
+    .split("<").join("&" + "lt;")
+    .split(">").join("&" + "gt;")
+    .split('"').join("&" + "quot;")
+    .split("'").join("&#" + "39;");
+}
+
+function ringCentroid(ring: number[][]): [number, number] | null {
+  if (!ring.length) return null;
+  let lat = 0;
+  let lng = 0;
+  for (const point of ring) {
+    lng += point[0];
+    lat += point[1];
+  }
+  return [lat / ring.length, lng / ring.length];
+}
+
+function featureCentroid(feature: GeoJSON.Feature): [number, number] | null {
+  const geometry = feature.geometry;
+  if (!geometry) return null;
+  if (geometry.type === "Polygon") return ringCentroid(geometry.coordinates[0] ?? []);
+  if (geometry.type === "MultiPolygon") {
+    const ring = geometry.coordinates
+      .map((part) => part[0] ?? [])
+      .sort((left, right) => right.length - left.length)[0];
+    return ring ? ringCentroid(ring) : null;
+  }
+  return null;
+}
+
+function fieldLabel(feature: GeoJSON.Feature, zoom: number) {
+  const block = String(feature.properties?.block_name ?? "Блок");
+  const local = String(feature.properties?.local_name ?? "").trim();
+  const dka = feature.properties?.area_dka == null ? "" : `${feature.properties.area_dka} дка`;
+  const crop = String(feature.properties?.crop ?? "").trim() || "Неопределено";
+  const full = zoom >= 13;
+  const localLine = full && local && local !== block ? `<div class="field-label-local">${escapeHtml(local)}</div>` : "";
+  const meta = full ? `<div class="field-label-meta">${escapeHtml([dka, crop].filter(Boolean).join(" · "))}</div>` : "";
+  return `<div class="field-label-box"><div class="field-label-num">${escapeHtml(block)}</div>${localLine}${meta}</div>`;
+}
+
 
 type Props = {
   data: GeoJSON.FeatureCollection | null;
@@ -212,6 +257,8 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LeafletGeoJSON | null>(null);
+  const labelLayer = useRef<LeafletLayerGroup | null>(null);
+  const cleanupZoom = useRef<(() => void) | null>(null);
   const draftLine = useRef<LeafletPolyline | null>(null);
   const draftPoly = useRef<LeafletPolygon | null>(null);
   const partPolys = useRef<LeafletPolygon[]>([]);
@@ -429,6 +476,8 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
       if (cancelled || !map.current) return;
       layer.current?.remove();
       layer.current = null;
+      labelLayer.current?.remove();
+      labelLayer.current = null;
       if (!data || data.features.length === 0) return;
       const ordered = [...data.features].sort(
         (left, right) => Number(right.properties?.area_dka ?? 0) - Number(left.properties?.area_dka ?? 0),
@@ -448,6 +497,32 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
           };
         },
       }).addTo(map.current);
+      const labels = L.layerGroup();
+      const placeLabels = () => {
+        if (!map.current) return;
+        const zoom = map.current.getZoom();
+        labels.clearLayers();
+        for (const feature of ordered) {
+          const center = featureCentroid(feature);
+          if (!center) continue;
+          const icon = L.divIcon({
+            className: "field-label-icon",
+            html: fieldLabel(feature, zoom),
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+          });
+          L.marker(center, { icon, interactive: false, keyboard: false }).addTo(labels);
+        }
+      };
+      placeLabels();
+      labels.addTo(map.current);
+      labelLayer.current = labels;
+      const onZoom = () => placeLabels();
+      map.current.on("zoomend", onZoom);
+      const currentMap = map.current;
+      const previousCleanup = cleanupZoom.current;
+      previousCleanup?.();
+      cleanupZoom.current = () => currentMap.off("zoomend", onZoom);
       if (modeRef.current !== "view") return;
       const target = highlightId
         ? data.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === highlightId)
@@ -460,7 +535,11 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
       }
     }
     void draw();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      cleanupZoom.current?.();
+      cleanupZoom.current = null;
+    };
   }, [data, ready, highlightId]);
 
   function undo() {
