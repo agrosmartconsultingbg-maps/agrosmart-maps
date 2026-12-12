@@ -50,19 +50,6 @@ function filled(label: string, value: string | number | null | undefined) {
   return `${label}: ${value}`;
 }
 
-function fieldLine(item: ReportRow) {
-  return [
-    item.local_name,
-    item.block_code ? `код ${item.block_code}` : "",
-    item.area_dka != null ? `${item.area_dka} дка` : "",
-    item.crop,
-    item.variety,
-    item.previous_crop ? `предшественик ${item.previous_crop}` : "",
-    item.crop_season,
-    item.sowing_date ? `сеитба ${bgDate(item.sowing_date)}` : "",
-  ].filter(Boolean).join(" · ");
-}
-
 function recordLine(item: ReportRow) {
   const kind = KIND[item.kind ?? ""] ?? item.kind;
   return [
