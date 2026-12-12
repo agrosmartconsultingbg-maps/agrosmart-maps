@@ -63,20 +63,29 @@ function fieldLine(item: ReportRow) {
   ].filter(Boolean).join(" · ");
 }
 
-function factLine(item: ReportRow) {
+function recordLine(item: ReportRow) {
+  const kind = KIND[item.kind ?? ""] ?? item.kind;
   return [
+    bgDate(item.event_date),
+    kind,
+    item.kind === "treatment" ? item.detail : "",
+    item.observation,
+    item.recommendation ? `препоръка ${item.recommendation}` : "",
+    item.product,
+    item.norm,
     filled("обработени дка", item.treated_dka),
-    filled("препарат", item.product),
-    filled("доза", item.norm),
     filled("фаза", item.bbch),
     filled("вятър", item.wind),
     filled("температура", item.temp_c),
     filled("влажност", item.humidity),
-    filled("добив кг/дка", item.yield_kg),
-    filled("карантина дни", item.phi_days),
-    filled("поливане мм", item.water_mm),
+    filled("добив", item.yield_kg),
+    filled("карантина", item.phi_days),
+    filled("поливане", item.water_mm),
     filled("изписано", item.used_qty),
-    item.photos && Number(item.photos) > 0 ? `снимки: ${item.photos}` : "",
+    item.notes,
+    item.photos && Number(item.photos) > 0 ? `снимки ${item.photos}` : "",
+    item.season ? `сезон ${item.season}` : "",
+    item.who,
   ].filter(Boolean).join(" · ");
 }
 
@@ -99,22 +108,10 @@ export function FarmDiary({ rows, onClose, onDownload }: { rows: ReportRow[]; on
           <h3 className="text-base">{block}</h3>
           {block !== items[0]?.block && items[0]?.block ? <p className="text-xs text-black/40">от файла: {items[0].block}</p> : null}
           <p className="text-xs text-black/50">{fieldLine(items[0])}</p>
-          <ul className="mt-2 space-y-2">
-            {[...items].sort((left, right) => String(right.event_date ?? "").localeCompare(String(left.event_date ?? ""))).map((item, index) => {
-              const facts = factLine(item);
-              const kind = KIND[item.kind ?? ""] ?? item.kind;
-              return (
-                <li key={`${block}-${index}`} className="rounded bg-white px-3 py-2 text-sm">
-                  <div className="font-medium">{[bgDate(item.event_date), kind, item.kind === "treatment" ? item.detail : ""].filter(Boolean).join(" · ")}</div>
-                  {item.kind === "visit" && item.observation ? <div className="text-black/80">Наблюдение: {item.observation}</div> : null}
-                  {item.recommendation ? <div className="text-black/80">Препоръка: {item.recommendation}</div> : null}
-                  {facts ? <div className="text-black/70">{facts}</div> : null}
-                  {item.notes ? <div className="text-black/70">Бележка: {item.notes}</div> : null}
-                  {item.season ? <div className="text-xs text-black/40">Сезон на записа: {item.season}</div> : null}
-                  {item.who ? <div className="mt-1 text-xs text-black/40">{item.who}</div> : null}
-                </li>
-              );
-            })}
+          <ul className="mt-2 space-y-1">
+            {[...items].sort((left, right) => String(right.event_date ?? "").localeCompare(String(left.event_date ?? ""))).map((item, index) => (
+              <li key={`${block}-${index}`} className="rounded bg-white px-3 py-2 text-sm whitespace-nowrap">{recordLine(item)}</li>
+            ))}
           </ul>
         </section>
       ))}
