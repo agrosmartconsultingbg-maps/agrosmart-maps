@@ -51,7 +51,7 @@ function OperationPick({ value, onChange }: { value?: string; onChange?: (operat
   return (
     <div className="space-y-1">
       <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" value={group} onChange={(event) => chooseGroup(event.target.value)}>
-        <option value="">Избери обработка</option>
+        <option value="">Въведи обработка</option>
         {MENU.map((entry, index) => <option key={entry.name} value={entry.name}>{index + 1}. {entry.name}</option>)}
       </select>
       {current ? (
@@ -376,18 +376,14 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
     return paths;
   }
 
-  async function saveLocalName(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveLocalName() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    setBusy(true);
     const { error: saveError } = await supabase.rpc("set_field_name", {
       p_field_id: fieldId,
       p_local_name: localName,
     });
-    setBusy(false);
     if (saveError) { setError(saveError.message); return; }
-    setDone("Името е записано.");
     onSaved?.();
   }
 
@@ -400,7 +396,6 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       p_color: next,
     });
     if (saveError) { setError(saveError.message); return; }
-    setDone("Цветът е записан.");
     onSaved?.();
   }
 
@@ -416,7 +411,6 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       p_sowing_date: sowingDate || null,
     });
     if (saveError) { setError(saveError.message); return; }
-    setDone("Записано.");
     onSaved?.();
   }
 
@@ -916,26 +910,25 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
   return (
     <aside className="flex h-auto flex-col overflow-hidden bg-white lg:h-full lg:max-h-full lg:rounded-lg lg:border lg:border-black/10">
-      <div className="flex items-start justify-between gap-2 border-b border-black/10 px-3 py-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h2 className="truncate text-base">{localName || name}</h2>
-            <span className="shrink-0 text-xs text-black/50">{areaDka != null ? `${areaDka} дка` : ""}</span>
-          </div>
-          {localName ? <p className="text-xs text-black/40">от файла: {name}</p> : null}
-          <div className="mt-1 flex items-center gap-1">
-            <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} onBlur={() => void saveParcelMeta()} onKeyDown={commitMeta} />
-            <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Предшественик" list="crops" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} onBlur={() => void saveParcelMeta()} onKeyDown={commitMeta} />
-            <ColorDot color={color} onChange={(next) => void saveColor(next)} />
-          </div>
-          <datalist id="crops">{CROPS.map((item) => <option key={item} value={item} />)}</datalist>
-          {harvestAfter ? (
-            <p className={`mt-1 text-xs ${harvestBlocked ? "text-red-700" : "text-[#234237]"}`}>
-              {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
-            </p>
-          ) : null}
+      <div className="border-b border-black/10 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 text-sm font-medium">{name}</span>
+          <span className="shrink-0 text-xs text-black/50">{areaDka != null ? `${areaDka} дка` : ""}</span>
+          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Име на нивата" value={localName} onChange={(e) => setLocalName(e.target.value)} onBlur={() => void saveLocalName()} onKeyDown={commitMeta} />
+          <button className="shrink-0 rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={onClose}>Затвори</button>
         </div>
-        <button className="rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={onClose}>Затвори</button>
+        <div className="mt-1 flex items-center gap-1">
+          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} onBlur={() => void saveParcelMeta()} onKeyDown={commitMeta} />
+          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Предшественик" list="crops" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} onBlur={() => void saveParcelMeta()} onKeyDown={commitMeta} />
+          <span className="shrink-0 text-xs text-black/60">Избери цвят:</span>
+          <ColorDot color={color} onChange={(next) => void saveColor(next)} />
+        </div>
+        <datalist id="crops">{CROPS.map((item) => <option key={item} value={item} />)}</datalist>
+        {harvestAfter ? (
+          <p className={`mt-1 text-xs ${harvestBlocked ? "text-red-700" : "text-[#234237]"}`}>
+            {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
+          </p>
+        ) : null}
       </div>
       <div className="flex gap-1 border-b border-black/10 px-3 py-1">
         {([["overview", "Преглед"], ["history", "История"]] as const).map(([id, label]) => (
@@ -961,8 +954,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           </label>
           {plans.length === 0 ? <p className="pb-2 text-xs text-black/50">Няма план за тази година. Създай го от меню Планове.</p> : null}
         </details>
-        <form key={formKey} className="space-y-2 rounded border border-black/10 p-2" onSubmit={addTreatment}>
-          <h3 className="text-sm">Нова обработка</h3>
+        <form key={formKey} className="space-y-1" onSubmit={addTreatment}>
           {treatmentForm()}
           <button className="rounded bg-[#234237] px-3 py-1.5 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
         </form>
@@ -1003,16 +995,11 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
                     <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white">Запази</button>
                   </form>
                 ) : (
-                  <>
-                    <div className="font-medium">{bgDate(item.treatment_date)} · {item.operation_type}</div>
-                    <div className="text-black/70">{treatmentLine(item)}</div>
-                    {item.notes ? <div className="mt-1">{item.notes}</div> : null}
-                    <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
-                    <div className="mt-2 flex gap-2">
-                      <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => setEditing(item.id)}>Промени</button>
-                      <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
-                    </div>
-                  </>
+                  <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+                    <span className="text-sm">{[bgDate(item.treatment_date), item.operation_type, treatmentLine(item), item.notes, item.who || "Без име"].filter(Boolean).join(" · ")}</span>
+                    <button className="shrink-0 rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={() => setEditing(item.id)}>Промени</button>
+                    <button className="shrink-0 rounded border border-red-200 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
+                  </div>
                 )}
               </li>
             ))}
@@ -1025,13 +1012,12 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           {soils.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
           <ul className="mt-2 space-y-2">
             {soils.map((item) => (
-              <li key={item.id} className="rounded border border-black/5 px-3 py-2 text-sm">
-                <div className="font-medium">{bgDate(item.sample_date)}</div>
-                <div className="text-black/70">
-                  {[item.ph != null ? `pH ${item.ph}` : "", item.nitrogen != null ? `N ${item.nitrogen}` : "", item.phosphorus != null ? `P ${item.phosphorus}` : "", item.potassium != null ? `K ${item.potassium}` : "", item.organic != null ? `орг. ${item.organic}` : ""].filter(Boolean).join(" · ") || "Без числа"}
+              <li key={item.id} className="rounded border border-black/5 px-2 py-1 text-sm">
+                <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+                  <span>{[bgDate(item.sample_date), [item.ph != null ? `pH ${item.ph}` : "", item.nitrogen != null ? `N ${item.nitrogen}` : "", item.phosphorus != null ? `P ${item.phosphorus}` : "", item.potassium != null ? `K ${item.potassium}` : "", item.organic != null ? `орг. ${item.organic}` : ""].filter(Boolean).join(" · ") || "Без числа"].join(" · ")}</span>
+                  {item.pdf_path && docs[item.pdf_path] ? <a className="shrink-0 text-xs underline" href={docs[item.pdf_path]} target="_blank" rel="noreferrer">PDF</a> : null}
+                  <button className="shrink-0 rounded border border-red-200 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void removeSoil(item.id)}>Изтрий</button>
                 </div>
-                {item.pdf_path && docs[item.pdf_path] ? <a className="mt-1 block text-xs underline" href={docs[item.pdf_path]} target="_blank" rel="noreferrer">PDF</a> : null}
-                <button className="mt-2 rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeSoil(item.id)}>Изтрий</button>
               </li>
             ))}
           </ul>
@@ -1053,29 +1039,26 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
                     <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white">Запази</button>
                   </form>
                 ) : (
-                  <>
-                    <div className="font-medium">{bgDate(item.visit_date)}</div>
-                    {item.observation ? <div className="mt-1">{item.observation}</div> : null}
-                    {item.recommendation ? <div className="mt-1 text-black/70">Препоръка: {item.recommendation}</div> : null}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+                      <span>{[bgDate(item.visit_date), item.observation, item.recommendation ? `Препоръка: ${item.recommendation}` : "", item.who || "Без име"].filter(Boolean).join(" · ")}</span>
+                      <button className="shrink-0 rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={() => setEditing(item.id)}>Промени</button>
+                      <button className="shrink-0 rounded border border-red-200 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void removeVisit(item.id)}>Изтрий</button>
+                    </div>
                     {(item.photos ?? []).length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {(item.photos ?? []).map((path) => photos[path] ? (
                           <button key={path} className="overflow-hidden rounded" type="button" onClick={() => {
                             const urls = visits.flatMap((visit) => (visit.photos ?? []).map((itemPath) => photos[itemPath]).filter(Boolean));
                             setGallery(urls);
                             setPhotoAt(Math.max(0, urls.indexOf(photos[path])));
                           }}>
-                            <img className="h-28 w-28 object-cover" src={photos[path]} alt="Снимка от огледа" />
+                            <img className="h-16 w-16 object-cover" src={photos[path]} alt="Снимка от огледа" />
                           </button>
                         ) : null)}
                       </div>
                     ) : null}
-                    <div className="mt-1 text-xs text-black/50">{item.who || "Без име"}</div>
-                    <div className="mt-2 flex gap-2">
-                      <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => setEditing(item.id)}>Промени</button>
-                      <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void removeVisit(item.id)}>Изтрий</button>
-                    </div>
-                  </>
+                  </div>
                 )}
               </li>
             ))}

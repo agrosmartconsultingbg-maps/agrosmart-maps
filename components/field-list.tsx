@@ -16,7 +16,7 @@ export function FieldSwatch({ color }: { color?: string | null }) {
   return <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-black/20" style={{ background: color || "#c4a35a" }} />;
 }
 
-export function FieldList({ data, selectedId, crop, plan, progress, onSelect }: { data: GeoJSON.FeatureCollection; selectedId?: string; crop?: string; plan?: string; progress?: Record<string, FieldPlanProgress>; onSelect: (field: Hit) => void }) {
+export function FieldList({ data, selectedId, crop, plan, progress, onSelect, onRemove }: { data: GeoJSON.FeatureCollection; selectedId?: string; crop?: string; plan?: string; progress?: Record<string, FieldPlanProgress>; onSelect: (field: Hit) => void; onRemove?: (id: string) => void }) {
   const rows = [...data.features].sort((left, right) => shown(left).localeCompare(shown(right), "bg"));
   const title = fieldsTitle(crop, plan);
   return (
@@ -32,8 +32,8 @@ export function FieldList({ data, selectedId, crop, plan, progress, onSelect }: 
           const area = feature.properties?.area_dka;
           const step = progress?.[id];
           return (
-            <li key={id || file}>
-              <button className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-black/5 ${selectedId === id ? "bg-[#234237]/10" : ""}`} type="button" onClick={() => onSelect({ id, name: file, areaDka: area == null || area === "" ? null : Number(area) })}>
+            <li key={id || file} className={`flex items-start ${selectedId === id ? "bg-[#234237]/10" : ""}`}>
+              <button className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-sm hover:bg-black/5" type="button" onClick={() => onSelect({ id, name: file, areaDka: area == null || area === "" ? null : Number(area) })}>
                 <FieldSwatch color={String(feature.properties?.color || "")} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{local || file}</span>
@@ -46,8 +46,14 @@ export function FieldList({ data, selectedId, crop, plan, progress, onSelect }: 
                     </span>
                   ) : null}
                 </span>
-                <span className="shrink-0 text-black/70">{area ?? ""} дка</span>
+                {onRemove ? null : <span className="ml-auto shrink-0 text-black/70">{area ?? ""} дка</span>}
               </button>
+              {onRemove ? (
+                <div className="flex shrink-0 flex-col items-end px-2 py-1">
+                  <button className="grid h-5 w-5 place-items-center text-sm leading-none text-black/40 hover:text-red-700" type="button" title="Махни от плана" onClick={() => onRemove(id)}>✕</button>
+                  <span className="text-sm text-black/70">{area ?? ""} дка</span>
+                </div>
+              ) : null}
             </li>
           );
         })}

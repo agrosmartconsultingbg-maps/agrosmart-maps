@@ -185,6 +185,16 @@ export default function MapPage() {
     setPlans(((data ?? []) as PlanProgress[]).map((plan) => ({ ...plan, blocks: Array.isArray(plan.blocks) ? plan.blocks : [] })));
   }
 
+  async function dropPlanField(fieldId: string) {
+    if (!planId) return;
+    if (!confirm("Да махна тази нива от плана?")) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { error: saveError } = await supabase.rpc("remove_plan_block", { p_plan_id: planId, p_field_id: fieldId });
+    if (saveError) { setError(saveError.message); return; }
+    await loadPlans();
+  }
+
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1023px)");
     const update = () => setMobile(media.matches);
@@ -405,8 +415,8 @@ export default function MapPage() {
                   const id = String(feature.properties?.field_id ?? feature.id ?? "");
                   const step = planSteps[id];
                   return (
-                    <li key={id}>
-                      <button className="flex w-full items-center justify-between gap-2 py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(true); setMenu(false); }}>
+                    <li key={id} className="relative">
+                      <button className="flex w-full items-center justify-between gap-2 py-3 pr-6 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(true); setMenu(false); }}>
                         <FieldSwatch color={String(feature.properties?.color || "")} />
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium">{String(feature.properties?.local_name || feature.properties?.block_name)}</span>
@@ -415,6 +425,7 @@ export default function MapPage() {
                         </span>
                         <span className="text-sm">{String(feature.properties?.area_dka ?? "")} дка</span>
                       </button>
+                      {planId ? <button className="absolute right-0 top-1 grid h-5 w-5 place-items-center text-sm text-black/40" type="button" title="Махни от плана" onClick={() => void dropPlanField(id)}>✕</button> : null}
                     </li>
                   );
                 })}
@@ -490,7 +501,7 @@ export default function MapPage() {
         />
         <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_22rem]">
           <div className="min-h-0 max-h-80 overflow-hidden xl:max-h-none">
-            <FieldList data={listed} crop={crop} plan={planName} progress={planSteps} selectedId={selected?.id} onSelect={setSelected} />
+            <FieldList data={listed} crop={crop} plan={planName} progress={planSteps} selectedId={selected?.id} onSelect={setSelected} onRemove={planId ? (id) => void dropPlanField(id) : undefined} />
           </div>
           <div className="min-h-[28rem] xl:min-h-0">
             {!mobile ? <FieldMap data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} /> : <div className="h-full" />}
