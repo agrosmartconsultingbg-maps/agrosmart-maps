@@ -820,7 +820,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
     await load();
   }
 
-  function treatmentForm(item?: Treatment) {
+  function treatmentForm(item?: Treatment, showSubmit = false) {
     const more = Boolean(item?.bbch || item?.wind || item?.temp_c || item?.humidity || item?.yield_kg || item?.phi_days || item?.water_mm);
     const chosenStock = stock.find((row) => row.id === stockId);
     return (
@@ -849,6 +849,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           )}
         </div>
         {!item && stock.length === 0 ? <p className="text-xs mx-muted">Складът е празен. Първо заприходи покупката от меню Склад.</p> : null}
+        {showSubmit ? <button className="mx-btn mx-btn-primary w-full" type="submit" disabled={busy}>Запиши</button> : null}
         <input className="mx-input" name="notes" placeholder="Бележка" defaultValue={item?.notes ?? ""} />
         <details className="mx-disclosure" {...(more ? { open: true } : {})}>
           <summary>Още — фаза, време, добив</summary>
@@ -1085,8 +1086,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
               <h3 className="text-sm font-semibold">Нова обработка</h3>
               <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setComposer(null)}>Откажи</button>
             </div>
-            {treatmentForm()}
-            <button className="mx-btn mx-btn-primary w-full" type="submit" disabled={busy}>Запиши</button>
+            {treatmentForm(undefined, true)}
           </form>
         ) : null}
 

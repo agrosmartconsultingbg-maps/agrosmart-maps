@@ -38,10 +38,11 @@ function planParts(plan: PlanProgress) {
   return { title: planTitle(plan), done, remain, donePct };
 }
 
-export function PlanBar({ plans, scroll, planId, onPlan }: { plans: PlanProgress[]; scroll?: boolean; planId?: string; onPlan?: (id: string) => void }) {
+export function PlanBar({ plans, planId, onPlan }: { plans: PlanProgress[]; scroll?: boolean; planId?: string; onPlan?: (id: string) => void }) {
   if (plans.length === 0) return null;
   return (
-    <div role="group" aria-label="Планове" className={`flex items-center gap-2 ${scroll ? "overflow-x-auto whitespace-nowrap" : "flex-wrap"}`}>
+    <div role="group" aria-label="Планове" className="flex min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap">
+      <span className="shrink-0 text-xs font-semibold mx-muted">Планове:</span>
       {plans.map((plan) => {
         const parts = planParts(plan);
         const on = planId === plan.id;

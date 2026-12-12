@@ -86,7 +86,7 @@ export function FarmDiary({ rows, onClose, onDownload }: { rows: ReportRow[]; on
   return (
     <div className="mx-overlay z-[720]">
       <div className="mx-overlay-header" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
-        <button className="mx-btn mx-btn-quiet" type="button" onClick={onClose}>Затвори</button>
+        <button className="mx-btn" type="button" onClick={onClose}>Назад</button>
         <h2 className="text-base font-semibold">Дневник</h2>
         <button className="mx-btn" type="button" onClick={onDownload}>Експорт отчет</button>
       </div>

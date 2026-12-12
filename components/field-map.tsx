@@ -928,7 +928,7 @@ export function FieldMap({ data, highlightId, clientId, tall, floating, onSelect
     <div className={tall || floating ? "relative h-full w-full" : "flex h-full min-h-0 flex-col"}>
       {!tall ? (
         <div className={floating ? "pointer-events-none absolute bottom-3 left-[21rem] right-[26rem] z-[500] flex justify-center" : undefined}>
-          <div className={floating ? "pointer-events-auto mx-glass flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl p-1.5" : "mb-2 flex flex-wrap items-center gap-2"}>
+          <div className={floating ? "pointer-events-auto mx-glass flex max-w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto rounded-2xl p-1.5 [&>*]:shrink-0 [&>*]:whitespace-nowrap" : "mb-2 flex flex-nowrap items-center gap-2 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap"}>
             {mode === "view" ? (
               <>
                 <button className="mx-tool" type="button" onClick={startDraw}>Нова нива</button>

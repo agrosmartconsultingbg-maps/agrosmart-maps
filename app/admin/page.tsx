@@ -21,6 +21,7 @@ import { warmHistories } from "@/lib/field-cache";
 import { FarmDiary, type ReportRow } from "@/components/farm-diary";
 import { ThemeSwitch } from "@/components/map-theme-switch";
 import { PasswordResetForm } from "@/components/password-reset-form";
+import { ProfileNote } from "@/components/profile-note";
 import { useMapTheme } from "@/lib/map-theme";
 import type { FieldCollection } from "@/types/fields";
 
@@ -499,7 +500,7 @@ export default function AdminPage() {
             <div className="sticky top-0 z-10 mx-glass">
               <div className="flex items-center justify-between px-3 py-3">
                 <h2>{selected?.name ?? "Стопанство"}</h2>
-                <button className="mx-btn mx-btn-icon" type="button" onClick={() => setMenu(false)} aria-label="Затвори">✕</button>
+                <button className="mx-btn" type="button" onClick={() => setMenu(false)}>Назад</button>
               </div>
               <div className="flex">
                 <button className="mx-tab" type="button" aria-selected={menuTab === "fields"} onClick={() => setMenuTab("fields")}>Ниви</button>
@@ -701,6 +702,7 @@ export default function AdminPage() {
                       <button className="mx-btn mx-btn-danger px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
                     </div>
                     <PasswordResetForm busy={busy} onSubmit={(password) => void changePassword(person.user_id, password)} />
+                    <ProfileNote userId={person.user_id} />
                   </div>
                 );
               })}

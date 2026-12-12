@@ -48,18 +48,20 @@ const STOCK_BOXES = [
 function StockBox({
   title,
   rows,
+  emptyText,
   onEdit,
   onDelete,
 }: {
   title: string;
   rows: Item[];
+  emptyText: string;
   onEdit: (item: Item) => void;
   onDelete: (item: Item) => void;
 }) {
   return (
     <section className="mx-card">
       <h3 className="border-b border-[var(--mx-line)] px-4 py-3 text-sm font-semibold">{title}</h3>
-      {rows.length === 0 ? <p className="px-4 py-3 text-sm mx-muted">Няма заприходени.</p> : null}
+      {rows.length === 0 ? <p className="px-4 py-3 text-sm mx-muted">{emptyText}</p> : null}
       <ul className="divide-y divide-[var(--mx-line)] lg:hidden">
         {rows.map((item) => (
           <li key={item.id} className="px-3 py-3">
@@ -154,7 +156,7 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
   const [find, setFind] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const needle = find.trim().toLowerCase();
-  const visible = items.filter((item) => !needle || [item.name, item.lot, item.invoice, item.kind].join(" ").toLowerCase().includes(needle));
+  const visible = items.filter((item) => !needle || [item.name, item.lot, item.invoice, item.kind, item.unit].join(" ").toLowerCase().includes(needle));
 
   useEffect(() => {
     if (editing) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -250,7 +252,7 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
   return (
     <div className="mx-overlay z-[720]">
       <div className="mx-overlay-header" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
-        <button className="mx-btn mx-btn-quiet" type="button" onClick={onClose}>Затвори</button>
+        <button className="mx-btn" type="button" onClick={onClose}>Назад</button>
         <h2 className="text-base font-semibold">Склад</h2>
         <span className="w-14" />
       </div>
@@ -280,12 +282,13 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
             {editing ? <button className="mx-btn" type="button" onClick={() => setEditing(null)}>Откажи</button> : null}
           </div>
         </form>
-        <input className="w-full mx-input" placeholder="Търси в склада" value={find} onChange={(event) => setFind(event.target.value)} />
+        <input type="search" aria-label="Търси в склада" className="w-full mx-input" placeholder="Търси в склада" value={find} onChange={(event) => setFind(event.target.value)} />
         {STOCK_BOXES.map((box) => (
           <StockBox
             key={box.kind}
             title={box.title}
             rows={visible.filter((item) => item.kind === box.kind)}
+            emptyText={needle ? "Няма съвпадения." : "Няма заприходени."}
             onEdit={setEditing}
             onDelete={(item) => void removeItem(item)}
           />
