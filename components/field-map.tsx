@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GeoJSON as LeafletGeoJSON, LayerGroup as LeafletLayerGroup, Map as LeafletMap, Marker as LeafletMarker, Polygon as LeafletPolygon, Polyline as LeafletPolyline } from "leaflet";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { online, queueJob } from "@/lib/offline";
+import { LocateFixed, Minus, Plus, SlidersHorizontal, X } from "lucide-react";
 
 type FieldHit = { id: string; name: string; areaDka: number | null; localName: string | null };
 type Overlap = { id: string; name: string; area_dka: number; overlap_dka: number };
@@ -94,6 +95,7 @@ type Props = {
   highlightId?: string | null;
   clientId?: string;
   tall?: boolean;
+  floating?: boolean;
   onSelect?: (field: { id: string; name: string; areaDka: number | null } | null) => void;
   onChanged?: () => void;
 };
@@ -285,7 +287,7 @@ function cornerHandles(points: Point[]) {
   return handles.length > 0 ? handles : points.map((_, index) => index);
 }
 
-export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChanged }: Props) {
+export function FieldMap({ data, highlightId, clientId, tall, floating, onSelect, onChanged }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LeafletGeoJSON | null>(null);
@@ -522,10 +524,10 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
           const active = highlightId && id === highlightId;
           const fill = String(feature?.properties?.color || "#c4a35a");
           return {
-            color: active ? "#8a1c1c" : fill,
-            weight: active ? 4 : 2,
+        color: active ? "#ffb020" : "#ffffff",
+        weight: active ? 4 : 1.5,
             fillColor: fill,
-            fillOpacity: active ? 0.5 : 0.4,
+            fillOpacity: active ? 0.55 : 0.42,
           };
         },
       }).addTo(map.current);
@@ -907,127 +909,172 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
     onChanged?.();
   }
 
+  function fitAll() {
+    if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] });
+  }
+
+  const controlsTop = floating
+    ? (mode === "view" ? "top-[calc(4.75rem+env(safe-area-inset-top))]" : "top-[calc(8rem+env(safe-area-inset-top))]")
+    : (mode === "view" ? "top-3" : "top-16");
+  const popupPosition = floating ? "left-1/2 top-20 -translate-x-1/2" : "right-3 top-3";
+  const notePosition = tall
+    ? "bottom-[calc(var(--sheet,0px)+1rem+env(safe-area-inset-bottom))] left-[4.75rem] right-3"
+    : floating
+      ? "bottom-[4.5rem] left-[21rem]"
+      : "bottom-3 left-3";
+  const measureLabel = mode === "area" ? `${formatDka(area)} дка · ${formatDistance(distance)}` : formatDistance(distance);
+
   return (
-    <div className={tall ? "relative h-full" : "flex h-full min-h-0 flex-col"}>
+    <div className={tall || floating ? "relative h-full w-full" : "flex h-full min-h-0 flex-col"}>
       {!tall ? (
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          {mode === "view" ? (
-            <>
-              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startDraw}>Нова нива</button>
-              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startMeasure}>Разстояние</button>
-              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startArea}>Площ</button>
-              {highlightId ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startEdit}>Граници</button> : null}
-              {highlightId ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={startPoi}>Точка</button> : null}
-              {canRestore ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => void restoreGeom()}>Върни границите</button> : null}
-              {highlightId ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
-              {canRestore ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void undoCut()}>Назад</button> : null}
-              {highlightId ? <button className="rounded border border-red-200 bg-white px-2 py-1 text-xs text-red-700" type="button" disabled={busy} onClick={() => void removeField()}>Изтрий</button> : null}
-            </>
-          ) : (
-            <>
-              {mode === "draw" || mode === "edit" ? <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
-              {canUndo ? <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={undo}>Назад</button> : null}
-              <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={cancel}>Откажи</button>
-            </>
-          )}
-          <span className="ml-auto flex gap-1">
-            {(mode === "measure" || mode === "area") ? <span className="px-2 py-1 text-xs">{mode === "area" ? `${formatDka(area)} дка · ${formatDistance(distance)}` : formatDistance(distance)}</span> : null}
-            <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => { if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] }); }}>Всички</button>
-            <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => map.current?.zoomIn()}>+</button>
-            <button className="rounded border border-black/10 bg-white px-2 py-1 text-xs" type="button" onClick={() => map.current?.zoomOut()}>−</button>
-          </span>
-        </div>
-      ) : null}
-      <div className={tall ? "relative h-full" : "relative min-h-0 flex-1"}>
-      {tall && mode !== "view" ? (
-        <div className="absolute left-0 right-0 top-0 z-[500] flex items-center justify-between bg-white/95 px-3 py-2 text-sm shadow">
-          <div className="text-xs">{mode === "draw" ? `Нова нива · ${pointCount} точки` : mode === "poi" ? "Точка" : mode === "measure" ? `Разстояние · ${formatDistance(distance)}` : mode === "area" ? `Площ · ${formatDka(area)} дка · ${formatDistance(distance)}` : `Граници · ${pointCount} точки`}</div>
-          <div className="flex gap-2">
-            {canUndo ? <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={undo}>Назад</button> : null}
-            {mode === "draw" || mode === "edit" ? <button className="rounded bg-[#e8b923] px-2 py-1 text-xs" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
-            <button className="rounded bg-white px-2 py-1 text-xs shadow" type="button" onClick={cancel}>✕</button>
+        <div className={floating ? "pointer-events-none absolute bottom-3 left-[21rem] right-[26rem] z-[500] flex justify-center" : undefined}>
+          <div className={floating ? "pointer-events-auto mx-glass flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl p-1.5" : "mb-2 flex flex-wrap items-center gap-2"}>
+            {mode === "view" ? (
+              <>
+                <button className="mx-tool" type="button" onClick={startDraw}>Нова нива</button>
+                <button className="mx-tool" type="button" onClick={startMeasure}>Разстояние</button>
+                <button className="mx-tool" type="button" onClick={startArea}>Площ</button>
+                {highlightId ? <button className="mx-tool" type="button" onClick={startEdit}>Граници</button> : null}
+                {highlightId ? <button className="mx-tool" type="button" onClick={startPoi}>Точка</button> : null}
+                {canRestore ? <button className="mx-tool" type="button" onClick={() => void restoreGeom()}>Върни границите</button> : null}
+                {highlightId ? <button className="mx-tool" type="button" disabled={busy} onClick={() => void cutOut()}>Изрежи</button> : null}
+                {canRestore ? <button className="mx-tool" type="button" disabled={busy} onClick={() => void undoCut()}>Назад</button> : null}
+                {highlightId ? <button className="mx-tool mx-tool-danger" type="button" disabled={busy} onClick={() => void removeField()}>Изтрий</button> : null}
+              </>
+            ) : (
+              <>
+                {mode === "draw" || mode === "edit" ? <button className="mx-tool mx-tool-primary" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
+                {canUndo ? <button className="mx-tool" type="button" onClick={undo}>Назад</button> : null}
+                <button className="mx-tool" type="button" onClick={cancel}>Откажи</button>
+              </>
+            )}
+            <span className="ml-auto flex items-center gap-1">
+              {mode === "measure" || mode === "area" ? <span className="px-2 py-1 text-xs tabular-nums">{measureLabel}</span> : null}
+              <button className="mx-tool" type="button" onClick={fitAll}>Всички</button>
+              <button className="mx-tool" type="button" aria-label="Приближи" onClick={() => map.current?.zoomIn()}>+</button>
+              <button className="mx-tool" type="button" aria-label="Отдалечи" onClick={() => map.current?.zoomOut()}>−</button>
+            </span>
           </div>
         </div>
       ) : null}
-      {tall ? (
-        <>
-          <div className={`absolute left-3 z-[500] flex flex-col gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
-            <button className="grid h-11 w-11 place-items-center rounded-full bg-white text-lg shadow" type="button" onClick={() => map.current?.locate({ setView: true, maxZoom: 17 })}>⌖</button>
-            <button className={`flex h-11 w-11 flex-col items-center justify-center rounded-full text-[9px] leading-tight shadow ${tools ? "bg-[#e8b923]" : "bg-white"}`} type="button" onClick={() => setTools((value) => !value)}><span className="text-base leading-none">▢</span><span>Инстр.</span></button>
-          </div>
-          {tools && mode === "view" ? (
-            <div className="absolute bottom-[calc(5.5rem+var(--sheet,0px)+env(safe-area-inset-bottom))] left-3 right-3 z-[500] flex max-h-64 flex-col gap-1 overflow-auto rounded-lg bg-white p-2 text-sm shadow lg:left-3 lg:right-auto lg:top-[8.25rem] lg:bottom-auto lg:w-44 lg:max-h-none">
-              <button className="rounded px-3 py-2 text-left" type="button" onClick={() => { startMeasure(); setTools(false); }}>Разстояние</button>
-              <button className="rounded px-3 py-2 text-left" type="button" onClick={() => { startArea(); setTools(false); }}>Площ</button>
-              {!highlightId ? <p className="px-3 py-1 text-xs text-black/50">За останалите: кликни нива.</p> : null}
-              <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId} onClick={() => { startEdit(); setTools(false); }}>Граници</button>
-              <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId} onClick={() => { startPoi(); setTools(false); }}>Точка</button>
-              <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void cutOut(); setTools(false); }}>Изрежи</button>
-              <button className="rounded px-3 py-2 text-left disabled:text-black/30" type="button" disabled={!canRestore} onClick={() => { void restoreGeom(); setTools(false); }}>Върни границите</button>
-              {canRestore ? <button className="rounded px-3 py-2 text-left" type="button" disabled={busy} onClick={() => { void undoCut(); setTools(false); }}>Назад изрязване</button> : null}
-              <button className="rounded px-3 py-2 text-left text-red-700 disabled:text-black/30" type="button" disabled={!highlightId || busy} onClick={() => { void removeField(); setTools(false); }}>Изтрий нива</button>
+      <div className={tall || floating ? "relative h-full w-full" : "relative min-h-0 flex-1"}>
+        {tall && mode !== "view" ? (
+          <div className={`absolute z-[500] flex items-center justify-between gap-2 px-3 py-2 text-sm ${floating ? "mx-glass left-3 right-3 top-[calc(4.75rem+env(safe-area-inset-top))] rounded-2xl" : "left-0 right-0 top-0 bg-[var(--mx-card)] shadow"}`}>
+            <div className="min-w-0 truncate text-xs font-medium">
+              {mode === "draw" ? `Нова нива · ${pointCount} точки`
+                : mode === "poi" ? "Точка"
+                  : mode === "measure" ? `Разстояние · ${formatDistance(distance)}`
+                    : mode === "area" ? `Площ · ${formatDka(area)} дка · ${formatDistance(distance)}`
+                      : `Граници · ${pointCount} точки`}
             </div>
-          ) : null}
-          {mode === "view" ? <button className="absolute bottom-[calc(6rem+var(--sheet,0px)+env(safe-area-inset-bottom))] left-3 z-[500] grid h-14 w-14 place-items-center rounded-full bg-[#e8b923] text-3xl text-white shadow" type="button" onClick={startDraw}>+</button> : null}
-          <div className={`absolute right-3 z-[500] flex flex-col items-end gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
-            <button className="rounded bg-white px-3 py-2 text-xs font-medium shadow" type="button" onClick={() => { if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] }); }}>Всички</button>
-            <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomIn()}>+</button>
-            <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomOut()}>−</button>
+            <div className="flex shrink-0 gap-2">
+              {canUndo ? <button className="mx-tool" type="button" onClick={undo}>Назад</button> : null}
+              {mode === "draw" || mode === "edit" ? <button className="mx-tool mx-tool-primary" type="button" disabled={busy || pointCount < 3} onClick={() => void (mode === "draw" ? saveDrawn() : saveEdited())}>Запази</button> : null}
+              <button className="mx-btn mx-btn-icon" type="button" aria-label="Откажи" onClick={cancel}><X className="h-4 w-4" aria-hidden /></button>
+            </div>
           </div>
-        </>
-      ) : null}
-      <div ref={host} className={tall ? "h-full w-full" : "h-full min-h-[24rem] w-full rounded-lg border border-black/10"} />
-      {note ? <p className={`absolute z-[500] max-w-xs rounded bg-white/90 px-2 py-1 text-xs shadow ${tall ? "bottom-[calc(6.5rem+var(--sheet,0px)+env(safe-area-inset-bottom))] left-16" : "bottom-3 left-3"}`}>{note}</p> : null}
-      {hover && mode === "view" ? (
-        <div className="pointer-events-none absolute z-[500] rounded bg-white/95 px-2 py-1 text-xs shadow" style={{ left: hover.x + 12, top: hover.y + 12 }}>
-          <div className="font-medium">{hover.name}</div>
-          <div className="text-black/60">{[hover.area, hover.crop].filter(Boolean).join(" · ")}</div>
-        </div>
-      ) : null}
-      {pendingPoi ? (
-        <div className="absolute right-3 top-3 z-[500] w-48 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
-          <div className="mb-1 text-xs text-black/50">Каква точка?</div>
-          {KINDS.map((kind) => <button key={kind} className="block w-full rounded px-2 py-1 text-left hover:bg-black/5" type="button" onClick={() => void placePoi(kind)}>{kind}</button>)}
-          <button className="mt-1 text-xs underline" type="button" onClick={() => setPendingPoi(null)}>Откажи</button>
-        </div>
-      ) : null}
-      {overlaps.length > 0 ? (
-        <div className="absolute right-3 top-3 z-[500] w-60 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs text-black/50">От коя да изрежа?</span>
-            <button className="text-xs underline" type="button" onClick={() => setOverlaps([])}>Затвори</button>
+        ) : null}
+        {tall ? (
+          <>
+            <div className={`absolute left-3 z-[500] flex flex-col gap-2 ${controlsTop}`}>
+              <button className="mx-btn mx-btn-icon" type="button" aria-label="Моята локация" onClick={() => map.current?.locate({ setView: true, maxZoom: 17 })}>
+                <LocateFixed className="h-5 w-5" aria-hidden />
+              </button>
+              <button className={`mx-btn mx-btn-icon ${tools ? "mx-btn-primary" : ""}`} type="button" aria-label="Инструменти" aria-expanded={tools} onClick={() => setTools((value) => !value)}>
+                <SlidersHorizontal className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+            {tools && mode === "view" ? (
+              <div className="mx-glass absolute bottom-[calc(var(--sheet,0px)+5rem+env(safe-area-inset-bottom))] left-3 right-3 z-[500] flex max-h-64 flex-col gap-0.5 overflow-auto rounded-2xl p-2 text-sm">
+                <button className="mx-row" type="button" onClick={() => { startMeasure(); setTools(false); }}>Разстояние</button>
+                <button className="mx-row" type="button" onClick={() => { startArea(); setTools(false); }}>Площ</button>
+                {!highlightId ? <p className="px-3 py-1 text-xs mx-muted">За останалите действия избери нива.</p> : null}
+                <button className="mx-row" type="button" disabled={!highlightId} onClick={() => { startEdit(); setTools(false); }}>Граници</button>
+                <button className="mx-row" type="button" disabled={!highlightId} onClick={() => { startPoi(); setTools(false); }}>Точка</button>
+                <button className="mx-row" type="button" disabled={!highlightId || busy} onClick={() => { void cutOut(); setTools(false); }}>Изрежи</button>
+                <button className="mx-row" type="button" disabled={!canRestore} onClick={() => { void restoreGeom(); setTools(false); }}>Върни границите</button>
+                {canRestore ? <button className="mx-row" type="button" disabled={busy} onClick={() => { void undoCut(); setTools(false); }}>Назад изрязване</button> : null}
+                <button className="mx-row mx-tool-danger" type="button" disabled={!highlightId || busy} onClick={() => { void removeField(); setTools(false); }}>Изтрий нива</button>
+              </div>
+            ) : null}
+            {mode === "view" ? (
+              <button
+                className="mx-btn mx-btn-primary mx-btn-fab absolute left-3 z-[500]"
+                type="button"
+                aria-label="Нова нива"
+                style={{ bottom: "calc(var(--sheet, 0px) + 1rem + env(safe-area-inset-bottom))" }}
+                onClick={startDraw}
+              >
+                <Plus className="h-6 w-6" aria-hidden />
+              </button>
+            ) : null}
+            <div className={`absolute right-3 z-[500] flex flex-col items-end gap-2 ${controlsTop}`}>
+              <button className="mx-btn text-xs font-semibold" type="button" onClick={fitAll}>Всички</button>
+              <button className="mx-btn mx-btn-icon" type="button" aria-label="Приближи" onClick={() => map.current?.zoomIn()}>
+                <Plus className="h-5 w-5" aria-hidden />
+              </button>
+              <button className="mx-btn mx-btn-icon" type="button" aria-label="Отдалечи" onClick={() => map.current?.zoomOut()}>
+                <Minus className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+          </>
+        ) : null}
+        <div ref={host} className={tall || floating ? "h-full w-full" : "h-full min-h-[24rem] w-full rounded-lg border border-black/10"} />
+        {note ? <p role="status" className={`mx-glass absolute z-[500] max-w-xs rounded-xl px-3 py-2 text-xs ${notePosition}`}>{note}</p> : null}
+        {hover && mode === "view" ? (
+          <div className="mx-glass pointer-events-none absolute z-[500] rounded-lg px-2 py-1 text-xs" style={{ left: hover.x + 12, top: hover.y + 12 }}>
+            <div className="font-semibold">{hover.name}</div>
+            <div className="mx-muted">{[hover.area, hover.crop].filter(Boolean).join(" · ")}</div>
           </div>
-          <button className="mb-2 w-full rounded bg-[#234237] px-2 py-1 text-xs text-white" type="button" onClick={() => void cutAll()}>Изрежи от всички ({overlaps.length})</button>
-          <ul>
-            {overlaps.map((item) => (
-              <li key={item.id}>
-                <button className="w-full rounded px-2 py-1 text-left hover:bg-black/5" type="button" onClick={() => void applyCut(item)}>
-                  <span className="font-medium">{item.name}</span>
-                  <span className="block text-xs text-black/50">{item.area_dka} дка · общи {item.overlap_dka}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {choices.length > 1 && mode === "view" && overlaps.length === 0 ? (
-        <div className="absolute right-3 top-3 z-[500] w-56 rounded-lg border border-black/10 bg-white p-2 text-sm shadow">
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs text-black/50">Коя нива?</span>
-            <button className="text-xs underline" type="button" onClick={() => setChoices([])}>Затвори</button>
+        ) : null}
+        {pendingPoi ? (
+          <div className={`mx-glass absolute z-[500] w-48 rounded-2xl p-2 text-sm ${popupPosition}`}>
+            <div className="mb-1 px-2 text-xs mx-muted">Каква точка?</div>
+            {KINDS.map((kind) => <button key={kind} className="mx-row" type="button" onClick={() => void placePoi(kind)}>{kind}</button>)}
+            <button className="mx-row text-xs underline" type="button" onClick={() => setPendingPoi(null)}>Откажи</button>
           </div>
-          <ul>
-            {choices.map((hit) => (
-              <li key={hit.id}>
-                <button className="w-full rounded px-2 py-1 text-left hover:bg-black/5" type="button" onClick={() => { onSelect?.(hit); setChoices([]); }}>
-                  <span className="font-medium">{hit.localName || hit.name}</span>
-                  <span className="block text-xs text-black/50">{hit.name} · {hit.areaDka ?? "?"} дка</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+        ) : null}
+        {overlaps.length > 0 ? (
+          <div className={`mx-glass absolute z-[500] w-64 rounded-2xl p-2 text-sm ${popupPosition}`}>
+            <div className="mb-1 flex items-center justify-between px-2">
+              <span className="text-xs mx-muted">От коя да изрежа?</span>
+              <button className="text-xs underline" type="button" onClick={() => setOverlaps([])}>Затвори</button>
+            </div>
+            <button className="mx-btn mx-btn-primary mb-2 w-full text-xs" type="button" onClick={() => void cutAll()}>Изрежи от всички ({overlaps.length})</button>
+            <ul>
+              {overlaps.map((item) => (
+                <li key={item.id}>
+                  <button className="mx-row" type="button" onClick={() => void applyCut(item)}>
+                    <span className="min-w-0">
+                      <span className="block font-semibold">{item.name}</span>
+                      <span className="block text-xs mx-muted">{item.area_dka} дка · общи {item.overlap_dka}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {choices.length > 1 && mode === "view" && overlaps.length === 0 ? (
+          <div className={`mx-glass absolute z-[500] w-60 rounded-2xl p-2 text-sm ${popupPosition}`}>
+            <div className="mb-1 flex items-center justify-between px-2">
+              <span className="text-xs mx-muted">Коя нива?</span>
+              <button className="text-xs underline" type="button" onClick={() => setChoices([])}>Затвори</button>
+            </div>
+            <ul>
+              {choices.map((hit) => (
+                <li key={hit.id}>
+                  <button className="mx-row" type="button" onClick={() => { onSelect?.(hit); setChoices([]); }}>
+                    <span className="min-w-0">
+                      <span className="block font-semibold">{hit.localName || hit.name}</span>
+                      <span className="block text-xs mx-muted">{hit.name} · {hit.areaDka ?? "?"} дка</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
     </div>
   );
