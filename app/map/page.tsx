@@ -498,45 +498,48 @@ export default function MapPage() {
       {plansOpen && clientId ? <PlanPanel clientId={clientId} season={year} blocks={siblings} plans={plans} onClose={() => setPlansOpen(false)} onSaved={() => void loadPlans()} /> : null}
       {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`godina-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport("otchet.csv", diary as Record<string, string | number | null>[])} /> : null}
 
-      <div className="hidden lg:block">
-        <div className="absolute inset-0">
-          {!mobile ? <FieldMap floating data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={onMapSelect} onChanged={() => void loadFields()} /> : null}
-        </div>
-
-        <header className="mx-glass absolute inset-x-3 top-3 z-[600] flex items-center gap-4 rounded-2xl px-4 py-2.5">
-          <div className="flex shrink-0 items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--mx-accent)] text-[var(--mx-accent-ink)]" aria-hidden>
-              <Sprout className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="text-[0.65rem] font-semibold uppercase tracking-[0.18em] mx-muted">Агро Смарт Консултинг</p>
-              <h1 className="text-base font-semibold">Моите ниви</h1>
+      <div className="hidden lg:absolute lg:inset-0 lg:flex lg:flex-col lg:gap-3 lg:p-3">
+        <header className="mx-glass relative z-[600] shrink-0 space-y-2 rounded-2xl px-4 py-2.5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--mx-accent)] text-[var(--mx-accent-ink)]" aria-hidden>
+                <Sprout className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[0.65rem] font-semibold uppercase tracking-[0.18em] mx-muted">Агро Смарт Консултинг</p>
+                <h1 className="text-base font-semibold">Моите ниви</h1>
+              </div>
             </div>
+            <nav aria-label="Действия" className="flex shrink-0 items-center gap-1.5">
+              <button className="mx-btn" type="button" onClick={() => setPlansOpen(true)}>
+                <ClipboardList className="h-4 w-4" aria-hidden />
+                Планове
+              </button>
+              <button className="mx-btn" type="button" onClick={() => setWarehouse(true)}>
+                <Package className="h-4 w-4" aria-hidden />
+                Склад
+              </button>
+              <button className="mx-btn" type="button" onClick={() => void openDiary()}>
+                <BookOpen className="h-4 w-4" aria-hidden />
+                Отчет
+              </button>
+              <ThemeSwitch theme={theme} onChange={setTheme} compact />
+              <button className="mx-btn mx-btn-quiet mx-btn-icon" type="button" aria-label="Изход" title="Изход" onClick={() => void signOut()}>
+                <LogOut className="h-4 w-4" aria-hidden />
+              </button>
+            </nav>
           </div>
-          <div className="min-w-0 flex-1 overflow-x-auto">
-            <CropBar scroll data={barData} crop={crop} onCrop={pickCrop} />
+          <div className="border-t border-[var(--mx-line)] pt-2">
+            <CropBar data={barData} crop={crop} onCrop={pickCrop} />
           </div>
-          <nav aria-label="Действия" className="flex shrink-0 items-center gap-1.5">
-            <button className="mx-btn" type="button" onClick={() => setPlansOpen(true)}>
-              <ClipboardList className="h-4 w-4" aria-hidden />
-              Планове
-            </button>
-            <button className="mx-btn" type="button" onClick={() => setWarehouse(true)}>
-              <Package className="h-4 w-4" aria-hidden />
-              Склад
-            </button>
-            <button className="mx-btn" type="button" onClick={() => void openDiary()}>
-              <BookOpen className="h-4 w-4" aria-hidden />
-              Отчет
-            </button>
-            <ThemeSwitch theme={theme} onChange={setTheme} compact />
-            <button className="mx-btn mx-btn-quiet mx-btn-icon" type="button" aria-label="Изход" title="Изход" onClick={() => void signOut()}>
-              <LogOut className="h-4 w-4" aria-hidden />
-            </button>
-          </nav>
         </header>
 
-        <aside className="mx-glass absolute bottom-3 left-3 top-[4.75rem] z-[500] flex w-80 flex-col gap-3 overflow-hidden rounded-2xl p-3">
+        <div className="relative min-h-0 flex-1">
+          <div className="absolute inset-0 overflow-hidden rounded-2xl">
+            {!mobile ? <FieldMap floating data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={onMapSelect} onChanged={() => void loadFields()} /> : null}
+          </div>
+
+        <aside className="mx-glass absolute bottom-0 left-0 top-0 z-[500] flex w-80 flex-col gap-3 overflow-hidden rounded-2xl p-3">
           {error ? <p role="alert" className="text-sm text-[var(--mx-danger)]">{error}</p> : null}
           {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
           <FieldFilters {...filterProps} />
@@ -546,7 +549,7 @@ export default function MapPage() {
           </div>
         </aside>
 
-        <section className="mx-glass absolute bottom-3 right-3 top-[4.75rem] z-[500] flex w-[25rem] min-h-0 flex-col overflow-hidden rounded-2xl">
+        <section className="mx-glass absolute bottom-0 right-0 top-0 z-[500] flex w-[25rem] min-h-0 flex-col overflow-hidden rounded-2xl">
           {selected ? (
             <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={siblings} onClose={closeSelection} onSaved={refreshAfterSave} />
           ) : (
@@ -558,6 +561,7 @@ export default function MapPage() {
             </div>
           )}
         </section>
+        </div>
       </div>
     </main>
   );

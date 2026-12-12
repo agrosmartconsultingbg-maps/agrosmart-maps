@@ -6,7 +6,7 @@ function shade(index: number) {
   return `color-mix(in srgb, var(--mx-accent) ${SHADES[index % SHADES.length]}%, var(--mx-muted-surface))`;
 }
 
-export function CropBar({ data, scroll, crop, onCrop }: { data: GeoJSON.FeatureCollection | null; scroll?: boolean; crop?: string; onCrop?: (value: string) => void }) {
+export function CropBar({ data, crop, onCrop }: { data: GeoJSON.FeatureCollection | null; crop?: string; onCrop?: (value: string) => void }) {
   const rows = cropTotals(data);
   const total = rows.reduce((sum, row) => sum + row.dka, 0);
   if (rows.length === 0) return null;
@@ -18,7 +18,7 @@ export function CropBar({ data, scroll, crop, onCrop }: { data: GeoJSON.FeatureC
           <span key={row.crop} title={`${row.crop}: ${row.pct}%`} style={{ width: `${row.pct}%`, background: shade(index) }} />
         ))}
       </div>
-      <div role="group" aria-label="Филтър по култура" className={`flex items-center gap-2 ${scroll ? "overflow-x-auto whitespace-nowrap" : "flex-wrap"}`}>
+      <div role="group" aria-label="Филтър по култура" className="flex flex-wrap items-center gap-2">
         <button className="mx-chip shrink-0" type="button" aria-pressed={!crop} onClick={() => onCrop?.("")}>
           Всички · {Math.round(total * 100) / 100} дка
         </button>

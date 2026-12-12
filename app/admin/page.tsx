@@ -449,7 +449,7 @@ export default function AdminPage() {
         <OfflineBanner />
         {showCrops || plans.length > 0 ? (
           <div className="bg-[var(--mx-canvas)] text-[var(--mx-ink)]">
-            {showCrops ? <CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={pickCrop} /> : null}
+            {showCrops ? <CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={pickCrop} /> : null}
             <PlanBar scroll plans={plans} planId={planId} onPlan={pickPlan} />
           </div>
         ) : null}
