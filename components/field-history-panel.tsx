@@ -6,7 +6,7 @@ import { historyKey, keepSigned, urlsFor } from "@/lib/field-cache";
 import { dropQueued, online, queueJob, readCache, saveBlob, saveCache, updateQueued, type OfflineFile } from "@/lib/offline";
 import type { PlanProgress } from "@/components/plan-bar";
 
-const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
+const COLORS = ["#FF1A1A", "#FF7A00", "#FFE100", "#00C853", "#0084FF", "#7A00FF", "#FF2D8A"];
 const CROPS = ["Пшеница", "Ечемик", "Слънчоглед", "Царевица", "Рапица", "Кариандър", "Люцерна"];
 
 const MENU = [
@@ -863,11 +863,11 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
           <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-base" placeholder="Твое име" value={localName} onChange={(event) => setLocalName(event.target.value)} />
           <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Запиши</button>
         </form>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap items-center gap-1">
           {COLORS.map((item) => (
-            <button key={item} className="h-9 w-9 rounded-full border border-black/20" style={{ background: item, outline: color === item ? "2px solid #111" : "none" }} type="button" onClick={() => void saveColor(item)} />
+            <button key={item} className="aspect-square min-w-0 flex-1 rounded border border-black/20" style={{ background: item, outline: color === item ? "2px solid #111" : "none" }} type="button" onClick={() => void saveColor(item)} />
           ))}
-          <input className="h-9 w-12" type="color" value={color} onChange={(event) => void saveColor(event.target.value)} />
+          <input className="h-8 w-8 shrink-0" type="color" value={color} onChange={(event) => void saveColor(event.target.value)} />
         </div>
         <form className="grid grid-cols-2 gap-2" onSubmit={saveCrop}>
           <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Култура" list="crops" value={crop} onChange={(e) => setCrop(e.target.value)} />
