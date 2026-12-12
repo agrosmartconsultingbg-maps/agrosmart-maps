@@ -45,15 +45,47 @@ function featureCentroid(feature: GeoJSON.Feature): [number, number] | null {
   return null;
 }
 
-function fieldLabel(feature: GeoJSON.Feature, zoom: number) {
+function fieldLabel(feature: GeoJSON.Feature, full: boolean) {
   const block = String(feature.properties?.block_name ?? "Блок");
   const local = String(feature.properties?.local_name ?? "").trim();
   const dka = feature.properties?.area_dka == null ? "" : `${feature.properties.area_dka} дка`;
   const crop = String(feature.properties?.crop ?? "").trim() || "Неопределено";
-  const full = zoom >= 13;
   const localLine = full && local && local !== block ? `<div class="field-label-local">${escapeHtml(local)}</div>` : "";
   const meta = full ? `<div class="field-label-meta">${escapeHtml([dka, crop].filter(Boolean).join(" · "))}</div>` : "";
   return `<div class="field-label-box"><div class="field-label-num">${escapeHtml(block)}</div>${localLine}${meta}</div>`;
+}
+
+function featureSpan(feature: GeoJSON.Feature) {
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  let any = false;
+  const walk = (coords: unknown) => {
+    if (!Array.isArray(coords)) return;
+    if (coords.length >= 2 && typeof coords[0] === "number" && typeof coords[1] === "number") {
+      any = true;
+      const lng = coords[0];
+      const lat = coords[1];
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      return;
+    }
+    for (const part of coords) walk(part);
+  };
+  const geometry = feature.geometry;
+  if (geometry && "coordinates" in geometry) walk(geometry.coordinates);
+  if (!any) return null;
+  return { minLat, maxLat, minLng, maxLng };
+}
+
+function boxesHit(
+  left: { x: number; y: number; w: number; h: number },
+  right: { x: number; y: number; w: number; h: number },
+) {
+  return left.x < right.x + right.w && left.x + left.w > right.x && left.y < right.y + right.h && left.y + left.h > right.y;
 }
 
 
@@ -500,14 +532,39 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
       const labels = L.layerGroup();
       const placeLabels = () => {
         if (!map.current) return;
-        const zoom = map.current.getZoom();
+        const mapNow = map.current;
+        const zoom = mapNow.getZoom();
+        const view = mapNow.getSize();
         labels.clearLayers();
-        for (const feature of ordered) {
+        const placed: { x: number; y: number; w: number; h: number }[] = [];
+        const ranked = [...ordered].sort((left, right) => {
+          const leftId = String(left.properties?.field_id ?? left.id ?? "");
+          const rightId = String(right.properties?.field_id ?? right.id ?? "");
+          if (highlightId && leftId === highlightId) return -1;
+          if (highlightId && rightId === highlightId) return 1;
+          return Number(right.properties?.area_dka ?? 0) - Number(left.properties?.area_dka ?? 0);
+        });
+        for (const feature of ranked) {
           const center = featureCentroid(feature);
-          if (!center) continue;
+          const span = featureSpan(feature);
+          if (!center || !span) continue;
+          const point = mapNow.latLngToContainerPoint(center);
+          if (point.x < -48 || point.y < -48 || point.x > view.x + 48 || point.y > view.y + 48) continue;
+          const northWest = mapNow.latLngToContainerPoint([span.maxLat, span.minLng]);
+          const southEast = mapNow.latLngToContainerPoint([span.minLat, span.maxLng]);
+          const width = Math.abs(southEast.x - northWest.x);
+          const height = Math.abs(southEast.y - northWest.y);
+          const id = String(feature.properties?.field_id ?? feature.id ?? "");
+          const active = Boolean(highlightId && id === highlightId);
+          if (!active && width < 36 && height < 28) continue;
+          const full = active || (zoom >= 15 && width >= 80 && height >= 52);
+          const box = full ? { w: 100, h: 56 } : { w: 34, h: 34 };
+          const rect = { x: point.x - box.w / 2, y: point.y - box.h / 2, w: box.w, h: box.h };
+          if (!active && placed.some((other) => boxesHit(rect, other))) continue;
+          placed.push(rect);
           const icon = L.divIcon({
             className: "field-label-icon",
-            html: fieldLabel(feature, zoom),
+            html: fieldLabel(feature, full),
             iconSize: [0, 0],
             iconAnchor: [0, 0],
           });
@@ -517,12 +574,16 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
       placeLabels();
       labels.addTo(map.current);
       labelLayer.current = labels;
-      const onZoom = () => placeLabels();
-      map.current.on("zoomend", onZoom);
+      const onMove = () => placeLabels();
+      map.current.on("zoomend", onMove);
+      map.current.on("moveend", onMove);
       const currentMap = map.current;
       const previousCleanup = cleanupZoom.current;
       previousCleanup?.();
-      cleanupZoom.current = () => currentMap.off("zoomend", onZoom);
+      cleanupZoom.current = () => {
+        currentMap.off("zoomend", onMove);
+        currentMap.off("moveend", onMove);
+      };
       if (modeRef.current !== "view") return;
       const target = highlightId
         ? data.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === highlightId)
@@ -908,8 +969,8 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
             </div>
           ) : null}
           {mode === "view" ? <button className="absolute bottom-[calc(6rem+var(--sheet,0px)+env(safe-area-inset-bottom))] left-3 z-[500] grid h-14 w-14 place-items-center rounded-full bg-[#e8b923] text-3xl text-white shadow" type="button" onClick={startDraw}>+</button> : null}
-          <div className={`absolute right-3 z-[500] flex flex-col gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
-            <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => { if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] }); }}>◎</button>
+          <div className={`absolute right-3 z-[500] flex flex-col items-end gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
+            <button className="rounded bg-white px-3 py-2 text-xs font-medium shadow" type="button" onClick={() => { if (layer.current) map.current?.fitBounds(layer.current.getBounds(), { padding: [24, 24] }); }}>Всички</button>
             <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomIn()}>+</button>
             <button className="grid h-11 w-11 place-items-center rounded bg-white text-lg shadow" type="button" onClick={() => map.current?.zoomOut()}>−</button>
           </div>

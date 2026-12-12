@@ -166,7 +166,6 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
   const [plans, setPlans] = useState<PlanProgress[]>([]);
   const [planPick, setPlanPick] = useState("");
   const [copies, setCopies] = useState<string[]>([]);
-  const [copyPick, setCopyPick] = useState("");
   const [copyQuery, setCopyQuery] = useState("");
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
@@ -254,7 +253,6 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
   useEffect(() => {
     setCopies([]);
-    setCopyPick("");
     setCopyQuery("");
     void load();
   }, [fieldId, season]);
@@ -443,7 +441,6 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       form.reset();
       setStockId("");
       setCopies([]);
-      setCopyPick("");
       setDone(Number(count) > 1 ? `Записано на ${count} ниви и изписано от склада.` : "Записано и изписано от склада.");
       await load();
       onSaved?.();
@@ -464,7 +461,6 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       }
       form.reset();
       setCopies([]);
-      setCopyPick("");
       setBusy(false);
       setDone(`Записано на ${targets.length} ниви.`);
       await load();
@@ -821,32 +817,27 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
         </details>
         {!item && siblings.some((row) => row.id !== fieldId) ? (
           <details className="rounded border border-black/10 px-2">
-            <summary className="cursor-pointer py-2 text-sm">Същото на други ниви</summary>
+            <summary className="cursor-pointer py-2 text-sm">Същото на други ниви{copies.length > 0 ? ` · ${copies.length}` : ""}</summary>
             <div className="space-y-2 pb-2">
-              <p className="text-xs text-black/60">На тях се пише цялата им площ.</p>
+              <p className="text-xs text-black/60">На тях се пише цялата им площ. Пипаш реда, за да я добавиш или махнеш.</p>
               <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси нива" value={copyQuery} onChange={(event) => setCopyQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
-              <div className="flex gap-2">
-                <select className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-sm" value={copyPick} onChange={(event) => setCopyPick(event.target.value)}>
-                  <option value="">Добави нива</option>
-                  {siblings.filter((row) => row.id !== fieldId && !copies.includes(row.id) && (!copyQuery.trim() || row.name.toLowerCase().includes(copyQuery.trim().toLowerCase()))).map((row) => (
-                    <option key={row.id} value={row.id}>{row.name} · {row.area} дка</option>
-                  ))}
-                </select>
-                <button className="px-3 py-2 text-sm" type="button" onClick={() => { if (!copyPick || copies.includes(copyPick)) return; setCopies((ids) => [...ids, copyPick]); setCopyPick(""); }} disabled={!copyPick}>Добави</button>
-              </div>
-              {copies.length > 0 ? (
-                <ul className="divide-y divide-black/5 text-sm">
-                  {copies.map((id) => {
-                    const row = siblings.find((item) => item.id === id);
+              <ul className="max-h-40 divide-y divide-black/5 overflow-auto text-sm">
+                {siblings
+                  .filter((row) => row.id !== fieldId && (!copyQuery.trim() || row.name.toLowerCase().includes(copyQuery.trim().toLowerCase())))
+                  .sort((left, right) => Number(copies.includes(right.id)) - Number(copies.includes(left.id)) || left.name.localeCompare(right.name, "bg"))
+                  .map((row) => {
+                    const on = copies.includes(row.id);
                     return (
-                      <li key={id} className="flex items-center justify-between py-1">
-                        <span>{row ? `${row.name} · ${row.area} дка` : "Нива"}</span>
-                        <button className="px-2 py-1 text-xs text-red-700" type="button" onClick={() => setCopies((ids) => ids.filter((item) => item !== id))}>Махни</button>
+                      <li key={row.id}>
+                        <button className="flex w-full items-center justify-between gap-2 py-2 text-left" type="button" onClick={() => setCopies((ids) => on ? ids.filter((id) => id !== row.id) : [...ids, row.id])}>
+                          <span className="min-w-0">{row.name} · {row.area} дка</span>
+                          <span className={on ? "shrink-0 text-[#234237]" : "shrink-0 text-black/40"}>{on ? "Добавена" : "Добави"}</span>
+                        </button>
                       </li>
                     );
                   })}
-                </ul>
-              ) : null}
+              </ul>
+              {copyQuery.trim() && !siblings.some((row) => row.id !== fieldId && row.name.toLowerCase().includes(copyQuery.trim().toLowerCase())) ? <p className="text-xs text-black/50">Няма такава нива.</p> : null}
             </div>
           </details>
         ) : null}

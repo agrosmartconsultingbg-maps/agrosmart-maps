@@ -59,7 +59,28 @@ function StockBox({
   return (
     <section className="rounded-lg border border-black/10 bg-white/80">
       <h3 className="border-b border-black/10 px-3 py-2 text-sm font-medium">{title}</h3>
-      <div className="overflow-x-auto">
+      {rows.length === 0 ? <p className="px-3 py-3 text-sm text-black/40">Няма заприходени.</p> : null}
+      <ul className="divide-y divide-black/5 lg:hidden">
+        {rows.map((item) => (
+          <li key={item.id} className="px-3 py-3">
+            <div className="font-medium">{item.name}</div>
+            <div className="text-sm">{item.quantity} {item.unit}</div>
+            <div className="text-xs text-black/50">
+              {[
+                item.unit_price == null ? "" : `цена ${item.unit_price}`,
+                item.invoice ? `фактура ${item.invoice}` : "",
+                item.lot ? `партида ${item.lot}` : "",
+                item.expires_on ? `срок ${bgDate(item.expires_on)}` : "",
+              ].filter(Boolean).join(" · ") || "Без партида и срок"}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <button className="px-3 py-2 text-sm" type="button" onClick={() => onEdit(item)}>Промени</button>
+              <button className="px-3 py-2 text-sm text-red-700" type="button" onClick={() => onDelete(item)}>Изтрий</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className={`${rows.length === 0 ? "hidden" : "hidden lg:block"} overflow-x-auto`}>
         <table className="w-full min-w-[860px] text-left text-sm">
           <thead className="text-xs text-black/50">
             <tr>
@@ -74,11 +95,7 @@ function StockBox({
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td className="px-3 py-3 text-black/40" colSpan={8}>Няма заприходени.</td>
-              </tr>
-            ) : rows.map((item) => (
+            {rows.map((item) => (
               <tr key={item.id} className="border-t border-black/5">
                 <td className="px-3 py-2 font-medium">{item.name}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{cell(item.quantity)}</td>
