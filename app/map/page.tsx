@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
@@ -63,8 +63,19 @@ export default function MapPage() {
   const [plans, setPlans] = useState<PlanProgress[]>([]);
   const [planId, setPlanId] = useState("");
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
+  const headerRef = useRef<HTMLElement>(null);
+  const [dynamicTop, setDynamicTop] = useState("");
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
   const activePlan = plans.find((plan) => plan.id === planId);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const update = () => setDynamicTop(`${el.offsetHeight}px`);
+    update();
+    const obs = new ResizeObserver(update);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [ready, plans.length, crop]);
   const planName = activePlan ? planTitle(activePlan) : "";
   const planIds = new Set((activePlan?.blocks ?? []).map((block) => String(block.field_id)));
   const listed = activePlan
@@ -310,19 +321,19 @@ export default function MapPage() {
 
   const showCrops = filtered.features.length > 0;
   const barRows = (showCrops ? 1 : 0) + (plans.length > 0 ? 1 : 0);
-  const mobileTop = barRows >= 2 ? "calc(6.5rem + env(safe-area-inset-top))" : barRows === 1 ? "calc(4.75rem + env(safe-area-inset-top))" : "calc(3rem + env(safe-area-inset-top))";
+  const mobileTop = dynamicTop || (barRows >= 2 ? "calc(6.5rem + env(safe-area-inset-top))" : barRows === 1 ? "calc(4.75rem + env(safe-area-inset-top))" : "calc(3rem + env(safe-area-inset-top))");
   const barClass = barRows >= 2 ? "mobile-bar-plans" : barRows === 1 ? "mobile-bar-crops" : "mobile-bar";
 
   return (
     <main className="min-h-screen lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden" style={{ "--mobile-top": mobileTop } as React.CSSProperties}>
-      <OfflineBanner />
-      <header className={`${barClass} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
+      <header ref={headerRef} className={`${barClass} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
         <div className="flex h-12 w-full items-center px-2">
           <button className="grid h-10 w-10 shrink-0 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
           <input className="mx-1 h-9 min-w-0 flex-1 rounded-full bg-white px-3 text-base text-black placeholder:text-black/40" placeholder="Търси нива" value={query} onChange={(event) => setQuery(event.target.value)} />
           {query ? <button className="px-1 text-sm" type="button" onClick={() => setQuery("")}>✕</button> : null}
-          <button className="px-2 text-sm" type="button" onClick={() => void signOut()}>Изход</button>
+          <button className="ml-1 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-black/10 text-sm" type="button" onClick={() => void signOut()} title="Изход">⏻</button>
         </div>
+        <OfflineBanner />
         {showCrops || plans.length > 0 ? (
           <div className="bg-[#f4f0e8] text-[#1c1916]">
             {showCrops ? <CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={pickCrop} /> : null}
@@ -383,7 +394,12 @@ export default function MapPage() {
             </div>
             {menuTab === "fields" ? (
             <div className="space-y-3 p-3">
-              <FieldFilters hideActions query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={pickCrop} onYear={(value) => { setPlanId(""); setYear(value); void loadFields(clientId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
+              <FieldFilters hideActions hideSearch query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={pickCrop} onYear={(value) => { setPlanId(""); setYear(value); void loadFields(clientId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
+              <div className="flex flex-wrap gap-2">
+                <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void createYear()}>Нова година</button>
+                <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void openYear()} disabled={!year}>Годината</button>
+                <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
+              </div>
               <ul className="divide-y divide-black/10">
                 {listed.features.map((feature) => {
                   const id = String(feature.properties?.field_id ?? feature.id ?? "");
@@ -403,14 +419,6 @@ export default function MapPage() {
                   );
                 })}
               </ul>
-              <details className="rounded border border-black/10 p-2">
-                <summary className="text-sm">Година</summary>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void createYear()}>Нова година</button>
-                  <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void openYear()} disabled={!year}>Годината</button>
-                  <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
-                </div>
-              </details>
             </div>
             ) : (
             <div className="space-y-4 p-3">

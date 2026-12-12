@@ -953,10 +953,10 @@ export function FieldMap({ data, highlightId, clientId, tall, onSelect, onChange
         <>
           <div className={`absolute left-3 z-[500] flex flex-col gap-2 ${mode === "view" ? "top-3" : "top-16"}`}>
             <button className="grid h-11 w-11 place-items-center rounded-full bg-white text-lg shadow" type="button" onClick={() => map.current?.locate({ setView: true, maxZoom: 17 })}>⌖</button>
-            <button className={`flex w-11 flex-col items-center rounded-2xl py-1.5 text-[10px] leading-tight shadow ${tools ? "bg-[#e8b923]" : "bg-white"}`} type="button" onClick={() => setTools((value) => !value)}><span className="text-lg leading-none">▢</span>Инстр.</button>
+            <button className={`flex h-11 w-11 flex-col items-center justify-center rounded-full text-[9px] leading-tight shadow ${tools ? "bg-[#e8b923]" : "bg-white"}`} type="button" onClick={() => setTools((value) => !value)}><span className="text-base leading-none">▢</span><span>Инстр.</span></button>
           </div>
           {tools && mode === "view" ? (
-            <div className="absolute left-3 top-[8.25rem] z-[500] flex w-44 flex-col gap-1 rounded-lg bg-white p-2 text-sm shadow">
+            <div className="absolute bottom-[calc(5.5rem+var(--sheet,0px)+env(safe-area-inset-bottom))] left-3 right-3 z-[500] flex max-h-64 flex-col gap-1 overflow-auto rounded-lg bg-white p-2 text-sm shadow lg:left-3 lg:right-auto lg:top-[8.25rem] lg:bottom-auto lg:w-44 lg:max-h-none">
               <button className="rounded px-3 py-2 text-left" type="button" onClick={() => { startMeasure(); setTools(false); }}>Разстояние</button>
               <button className="rounded px-3 py-2 text-left" type="button" onClick={() => { startArea(); setTools(false); }}>Площ</button>
               {!highlightId ? <p className="px-3 py-1 text-xs text-black/50">За останалите: кликни нива.</p> : null}

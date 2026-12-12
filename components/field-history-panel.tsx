@@ -1072,12 +1072,14 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           }}
         >
           <div className="flex items-center justify-between p-3">
-            <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.max(0, index - 1)); }}>Назад</button>
-            <span className="text-sm text-white">{photoAt + 1} / {gallery.length}</span>
             <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={() => setGallery([])}>Затвори</button>
-            <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.min(gallery.length - 1, index + 1)); }}>Напред</button>
+            <span className="text-sm text-white">{photoAt + 1} / {gallery.length}</span>
           </div>
-          <img className="mx-auto max-h-[80vh] max-w-full object-contain" src={gallery[photoAt]} alt="Снимка от огледа" onClick={(event) => event.stopPropagation()} />
+          <img className="mx-auto max-h-[70vh] max-w-full flex-1 object-contain" src={gallery[photoAt]} alt="Снимка от огледа" onClick={(event) => event.stopPropagation()} />
+          <div className="flex justify-center gap-3 p-3">
+            <button className="rounded bg-white px-4 py-2 text-sm" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.max(0, index - 1)); }} disabled={photoAt === 0}>Назад</button>
+            <button className="rounded bg-white px-4 py-2 text-sm" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.min(gallery.length - 1, index + 1)); }} disabled={photoAt === gallery.length - 1}>Напред</button>
+          </div>
         </div>
       ) : null}
     </aside>

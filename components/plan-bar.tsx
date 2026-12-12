@@ -43,15 +43,14 @@ export function PlanBar({ plans, scroll, planId, onPlan }: { plans: PlanProgress
   if (plans.length === 0) return null;
   return (
     <div className={scroll
-      ? "flex h-7 items-center gap-3 overflow-x-auto border-t border-black/10 px-3 text-xs whitespace-nowrap"
+      ? "flex min-h-10 items-center gap-2 overflow-x-auto border-t border-black/10 px-2 py-1 text-sm whitespace-nowrap"
       : "flex flex-wrap gap-x-4 gap-y-1 border-b border-black/10 px-4 py-2 text-xs text-black/70 sm:px-6"}>
       {plans.map((plan) => {
         const parts = planParts(plan);
         const on = planId === plan.id;
         return (
-          <button key={plan.id} className={on ? "font-medium text-black underline" : "font-medium text-black/70 hover:text-black"} type="button" onClick={() => onPlan?.(on ? "" : plan.id)}>
-            {parts.title}
-            {" · "}
+          <button key={plan.id} className={`shrink-0 rounded px-2 py-1 text-left text-xs leading-tight ${on ? "bg-black/10 font-medium text-black" : "font-medium text-black/70"}`} type="button" onClick={() => onPlan?.(on ? "" : plan.id)}>
+            <span className="block">{parts.title}</span>
             <span className="text-green-700">{parts.done} дка · {parts.donePct}%</span>
             {" · "}
             <span className="text-red-700">остават {parts.remain} дка · {parts.remainPct}%</span>
