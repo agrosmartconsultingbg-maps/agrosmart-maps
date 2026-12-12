@@ -12,6 +12,8 @@ import { OfflineBanner } from "@/components/offline-banner";
 import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
+import { PlanBar, type PlanProgress } from "@/components/plan-bar";
+import { PlanPanel, planBlockOptions } from "@/components/plan-panel";
 import { MobileSheet } from "@/components/mobile-sheet";
 import { readCache, saveCache, online } from "@/lib/offline";
 import { warmHistories } from "@/lib/field-cache";
@@ -57,6 +59,8 @@ export default function MapPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [diary, setDiary] = useState<ReportRow[] | null>(null);
   const [warehouse, setWarehouse] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [plans, setPlans] = useState<PlanProgress[]>([]);
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
   const matches = filtered.features.slice(0, 30);
@@ -147,6 +151,13 @@ export default function MapPage() {
     setActivity(data as ActivityRow[]);
   }
 
+  async function loadPlans(farmId = clientId, season = year) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !farmId) return;
+    const { data } = await supabase.rpc("list_plans", { p_client_id: farmId, p_season: season || null });
+    setPlans((data ?? []) as PlanProgress[]);
+  }
+
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1023px)");
     const update = () => setMobile(media.matches);
@@ -189,6 +200,11 @@ export default function MapPage() {
       setReady(true);
     });
   }, [router]);
+
+  useEffect(() => {
+    if (!ready || !clientId) return;
+    void loadPlans(clientId, year);
+  }, [ready, clientId, year]);
 
   async function createYear() {
     const supabase = getSupabaseBrowserClient();
@@ -277,18 +293,26 @@ export default function MapPage() {
   if (!ready) return <main className="p-6 text-sm">Зареждам...</main>;
 
   const showCrops = filtered.features.length > 0;
+  const barRows = (showCrops ? 1 : 0) + (plans.length > 0 ? 1 : 0);
+  const mobileTop = barRows >= 2 ? "calc(6.5rem + env(safe-area-inset-top))" : barRows === 1 ? "calc(4.75rem + env(safe-area-inset-top))" : "calc(3rem + env(safe-area-inset-top))";
+  const barClass = barRows >= 2 ? "mobile-bar-plans" : barRows === 1 ? "mobile-bar-crops" : "mobile-bar";
 
   return (
-    <main className="min-h-screen lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden" style={{ "--mobile-top": showCrops ? "calc(4.75rem + env(safe-area-inset-top))" : "calc(3rem + env(safe-area-inset-top))" } as React.CSSProperties}>
+    <main className="min-h-screen lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden" style={{ "--mobile-top": mobileTop } as React.CSSProperties}>
       <OfflineBanner />
-      <header className={`${showCrops ? "mobile-bar-crops" : "mobile-bar"} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
+      <header className={`${barClass} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
         <div className="flex h-12 w-full items-center px-2">
           <button className="grid h-10 w-10 shrink-0 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
           <input className="mx-1 h-9 min-w-0 flex-1 rounded-full bg-white px-3 text-base text-black placeholder:text-black/40" placeholder="Търси нива" value={query} onChange={(event) => setQuery(event.target.value)} />
           {query ? <button className="px-1 text-sm" type="button" onClick={() => setQuery("")}>✕</button> : null}
           <button className="px-2 text-sm" type="button" onClick={() => void signOut()}>Изход</button>
         </div>
-        {showCrops ? <div className="bg-[#f4f0e8] text-[#1c1916]"><CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /></div> : null}
+        {showCrops || plans.length > 0 ? (
+          <div className="bg-[#f4f0e8] text-[#1c1916]">
+            {showCrops ? <CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /> : null}
+            <PlanBar scroll plans={plans} />
+          </div>
+        ) : null}
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selected ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={(field) => { setSelected(field); setSheetOpen(false); }} onChanged={() => void loadFields()} /> : null}
@@ -301,7 +325,7 @@ export default function MapPage() {
             title={`${String(filtered.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === selected.id)?.properties?.local_name || selected.name)} · ${selected.areaDka ?? "?"} дка`}
             onClear={() => { setSelected(null); setSheetOpen(false); }}
           >
-            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => { setSelected(null); setSheetOpen(false); }} onSaved={() => { void loadActivity(); void loadFields(); }} />
+            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => { setSelected(null); setSheetOpen(false); }} onSaved={() => { void loadActivity(); void loadFields(); void loadPlans(); }} />
           </MobileSheet>
         ) : null}
       </div>
@@ -370,6 +394,7 @@ export default function MapPage() {
             </div>
             ) : (
             <div className="space-y-4 p-3">
+              <button className="w-full rounded border border-black/10 px-3 py-3 text-sm" type="button" onClick={() => { setPlansOpen(true); setMenu(false); }}>Планове</button>
               <button className="w-full rounded border border-black/10 px-3 py-3 text-sm" type="button" onClick={() => { setWarehouse(true); setMenu(false); }}>Склад</button>
               <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void openDiary()}>Дневник на стопанството</button>
               <section>
@@ -401,6 +426,7 @@ export default function MapPage() {
         </div>
       ) : null}
       {warehouse && clientId ? <WarehousePanel clientId={clientId} onClose={() => setWarehouse(false)} /> : null}
+      {plansOpen && clientId ? <PlanPanel clientId={clientId} season={year} blocks={planBlockOptions(fields?.geojson ?? null)} plans={plans} onClose={() => setPlansOpen(false)} onSaved={() => void loadPlans()} /> : null}
       {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`godina-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport("otchet.csv", diary as Record<string, string | number | null>[])} /> : null}
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div>
@@ -408,12 +434,16 @@ export default function MapPage() {
           <h1 className="mt-1 text-2xl">Моите ниви</h1>
         </div>
         <div className="flex gap-3">
+          <button className="text-sm underline" onClick={() => setPlansOpen(true)}>Планове</button>
           <button className="text-sm underline" onClick={() => setWarehouse(true)}>Склад</button>
           <button className="text-sm underline" onClick={() => void openDiary()}>Отчет</button>
           <button className="text-sm underline" onClick={() => void signOut()}>Изход</button>
         </div>
       </header>
-      <div className="hidden lg:block"><CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /></div>
+      <div className="hidden lg:block">
+        <CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} />
+        <PlanBar plans={plans} />
+      </div>
       <section className="hidden min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 lg:flex">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
@@ -439,7 +469,7 @@ export default function MapPage() {
           </div>
           <div className="min-h-0 overflow-hidden">
             {selected ? (
-              <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); }} />
+              <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); void loadPlans(); }} />
             ) : (
               <div className="h-full overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
                 <h2 className="text-sm">Записи за стопанството</h2>

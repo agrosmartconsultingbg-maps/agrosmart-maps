@@ -13,6 +13,8 @@ import { ZipUpload } from "@/components/zip-upload";
 import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
+import { PlanBar, type PlanProgress } from "@/components/plan-bar";
+import { PlanPanel, planBlockOptions } from "@/components/plan-panel";
 import { MobileSheet } from "@/components/mobile-sheet";
 import { readCache, saveCache, online } from "@/lib/offline";
 import { warmHistories } from "@/lib/field-cache";
@@ -74,6 +76,8 @@ export default function AdminPage() {
   const [showAll, setShowAll] = useState(false);
   const [diary, setDiary] = useState<ReportRow[] | null>(null);
   const [warehouse, setWarehouse] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [plans, setPlans] = useState<PlanProgress[]>([]);
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
 
   const selected = clients.find((client) => client.id === selectedId);
@@ -204,6 +208,13 @@ export default function AdminPage() {
     return () => media.removeEventListener("change", update);
   }, []);
 
+  async function loadPlans(farmId = selectedId, season = year) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !farmId) return;
+    const { data } = await supabase.rpc("list_plans", { p_client_id: farmId, p_season: season || null });
+    setPlans((data ?? []) as PlanProgress[]);
+  }
+
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) { router.replace("/"); return; }
@@ -219,6 +230,10 @@ export default function AdminPage() {
   useEffect(() => {
     if (ready && selectedId) void loadFields(selectedId, "");
   }, [ready, selectedId]);
+
+  useEffect(() => {
+    if (ready && selectedId) void loadPlans(selectedId, year);
+  }, [ready, selectedId, year]);
 
   useEffect(() => {
     if (!pendingBlock || !fields) return;
@@ -387,18 +402,26 @@ export default function AdminPage() {
   if (!ready) return <main className="p-6 text-sm">Проверявам достъпа...</main>;
 
   const showCrops = filtered.features.length > 0;
+  const barRows = (showCrops ? 1 : 0) + (plans.length > 0 ? 1 : 0);
+  const mobileTop = barRows >= 2 ? "calc(6.5rem + env(safe-area-inset-top))" : barRows === 1 ? "calc(4.75rem + env(safe-area-inset-top))" : "calc(3rem + env(safe-area-inset-top))";
+  const barClass = barRows >= 2 ? "mobile-bar-plans" : barRows === 1 ? "mobile-bar-crops" : "mobile-bar";
 
   return (
-    <main className="min-h-screen" style={{ "--mobile-top": showCrops ? "calc(4.75rem + env(safe-area-inset-top))" : "calc(3rem + env(safe-area-inset-top))" } as React.CSSProperties}>
+    <main className="min-h-screen" style={{ "--mobile-top": mobileTop } as React.CSSProperties}>
       <OfflineBanner />
-      <header className={`${showCrops ? "mobile-bar-crops" : "mobile-bar"} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
+      <header className={`${barClass} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
         <div className="flex h-12 w-full items-center px-2">
           <button className="grid h-10 w-10 shrink-0 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
           <input className="mx-1 h-9 min-w-0 flex-1 rounded-full bg-white px-3 text-base text-black placeholder:text-black/40" placeholder="Търси нива" value={query} onChange={(event) => setQuery(event.target.value)} />
           {query ? <button className="px-1 text-sm" type="button" onClick={() => setQuery("")}>✕</button> : null}
           <button className="px-2 text-sm" type="button" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
         </div>
-        {showCrops ? <div className="bg-[#f4f0e8] text-[#1c1916]"><CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /></div> : null}
+        {showCrops || plans.length > 0 ? (
+          <div className="bg-[#f4f0e8] text-[#1c1916]">
+            {showCrops ? <CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /> : null}
+            <PlanBar scroll plans={plans} />
+          </div>
+        ) : null}
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selectedBlock ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={(field) => { setSelectedBlock(field); setSheetOpen(false); }} onChanged={() => void loadFields(selectedId)} /> : null}
@@ -411,7 +434,7 @@ export default function AdminPage() {
             title={`${String(filtered.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === selectedBlock.id)?.properties?.local_name || selectedBlock.name)} · ${selectedBlock.areaDka ?? "?"} дка`}
             onClear={() => { setSelectedBlock(null); setSheetOpen(false); }}
           >
-            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => { setSelectedBlock(null); setSheetOpen(false); }} onSaved={() => { void load(); void loadFields(selectedId); }} />
+            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => { setSelectedBlock(null); setSheetOpen(false); }} onSaved={() => { void load(); void loadFields(selectedId); void loadPlans(selectedId, year); }} />
           </MobileSheet>
         ) : null}
       </div>
@@ -483,6 +506,7 @@ export default function AdminPage() {
             </div>
             ) : (
             <div className="space-y-4 p-3">
+              <button className="w-full rounded border border-black/10 px-3 py-3 text-sm" type="button" onClick={() => { setPlansOpen(true); setMenu(false); }}>Планове</button>
               <button className="w-full rounded border border-black/10 px-3 py-3 text-sm" type="button" onClick={() => { setWarehouse(true); setMenu(false); }}>Склад</button>
               <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void openDiary()}>Дневник на стопанството</button>
               <section>
@@ -520,6 +544,7 @@ export default function AdminPage() {
         </div>
       ) : null}
       {warehouse && selectedId ? <WarehousePanel clientId={selectedId} onClose={() => setWarehouse(false)} /> : null}
+      {plansOpen && selectedId ? <PlanPanel clientId={selectedId} season={year} blocks={planBlockOptions(fields?.geojson ?? null)} plans={plans} onClose={() => setPlansOpen(false)} onSaved={() => void loadPlans(selectedId, year)} /> : null}
       {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`${selected?.name ?? "godina"}-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport(`${selected?.name ?? "otchet"}.csv`, diary as Record<string, string | number | null>[])} /> : null}
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
@@ -530,7 +555,10 @@ export default function AdminPage() {
           <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
         </div>
       </header>
-      <div className="hidden lg:block"><CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /></div>
+      <div className="hidden lg:block">
+        <CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} />
+        <PlanBar plans={plans} />
+      </div>
       <section className="hidden space-y-4 p-4 sm:p-6 lg:block">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <div className="space-y-4">
@@ -558,7 +586,7 @@ export default function AdminPage() {
             </div>
             <div className="min-h-0 overflow-hidden">
               {selectedBlock ? (
-                <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); }} />
+                <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); void loadPlans(selectedId, year); }} />
               ) : (
                 <div className="h-full overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
                   <div className="flex items-center justify-between">
@@ -597,6 +625,7 @@ export default function AdminPage() {
           </form>
           <div className="flex flex-wrap gap-3 text-sm">
             <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
+            <button className="underline" type="button" onClick={() => setPlansOpen(true)}>Планове</button>
             <button className="underline" type="button" onClick={() => setWarehouse(true)}>Склад</button>
             <button className="underline" type="button" onClick={() => void openDiary()}>Отчет</button>
             <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
