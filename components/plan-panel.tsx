@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { fieldProgress, type PlanProgress } from "@/components/plan-bar";
+import { StockPick } from "@/components/warehouse-panel";
 
 const MENU = [
   { name: "Почвообработка", items: ["Оран", "Дискуване", "Култивиране", "Фрезоване", "Валиране", "Брануване", "Окопаване", "Сеитба"] },
@@ -150,12 +151,7 @@ export function PlanPanel({
               {current.items.map((name) => <option key={name}>{name}</option>)}
             </select>
           ) : null}
-          <select className="w-full rounded border border-black/10 px-2 py-2 text-sm" value={stockId} onChange={(event) => setStockId(event.target.value)}>
-            <option value="">От склада</option>
-            {stock.filter((row) => row.quantity > 0).map((row) => (
-              <option key={row.id} value={row.id}>{row.name} · {row.quantity} {row.unit}</option>
-            ))}
-          </select>
+          <StockPick stock={stock} value={stockId} onChange={setStockId} />
           <div className="flex gap-2">
             <select className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-sm" value={pick} onChange={(event) => setPick(event.target.value)}>
               <option value="">Добави блок</option>

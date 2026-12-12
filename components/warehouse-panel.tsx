@@ -100,6 +100,33 @@ function StockBox({
   );
 }
 
+export function StockPick({
+  stock,
+  value,
+  onChange,
+}: {
+  stock: { id: string; name: string; unit: string; quantity: number; kind?: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const matches = stock.filter((row) => row.quantity > 0 && (!needle || `${row.name} ${row.kind ?? ""}`.toLowerCase().includes(needle)));
+  const rows = stock.filter((row) => row.quantity > 0 && (row.id === value || !needle || `${row.name} ${row.kind ?? ""}`.toLowerCase().includes(needle)));
+  return (
+    <div className="min-w-0 space-y-1">
+      <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси в склада" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+      <select className="w-full rounded border border-black/10 px-2 py-2 text-sm" name="stock" value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">От склада</option>
+        {rows.map((row) => (
+          <option key={row.id} value={row.id}>{row.name} · {row.quantity} {row.unit}</option>
+        ))}
+      </select>
+      {needle && matches.length === 0 ? <p className="text-xs text-black/50">Няма такъв в склада.</p> : null}
+    </div>
+  );
+}
+
 export function WarehousePanel({ clientId, onClose }: { clientId: string; onClose: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [moves, setMoves] = useState<Move[]>([]);
@@ -107,7 +134,10 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
+  const [find, setFind] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const needle = find.trim().toLowerCase();
+  const visible = items.filter((item) => !needle || [item.name, item.lot, item.invoice, item.kind].join(" ").toLowerCase().includes(needle));
 
   useEffect(() => {
     if (editing) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -233,11 +263,12 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
             {editing ? <button className="px-3 py-2 text-sm" type="button" onClick={() => setEditing(null)}>Откажи</button> : null}
           </div>
         </form>
+        <input className="w-full rounded border border-black/10 bg-white/80 px-3 py-2 text-sm" placeholder="Търси в склада" value={find} onChange={(event) => setFind(event.target.value)} />
         {STOCK_BOXES.map((box) => (
           <StockBox
             key={box.kind}
             title={box.title}
-            rows={items.filter((item) => item.kind === box.kind)}
+            rows={visible.filter((item) => item.kind === box.kind)}
             onEdit={setEditing}
             onDelete={(item) => void removeItem(item)}
           />

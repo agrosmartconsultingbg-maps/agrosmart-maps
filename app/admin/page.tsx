@@ -6,7 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
-import { FieldList, fieldsTitle } from "@/components/field-list";
+import { FieldList, FieldSwatch, fieldsTitle } from "@/components/field-list";
 import { WarehousePanel } from "@/components/warehouse-panel";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ZipUpload } from "@/components/zip-upload";
@@ -450,7 +450,7 @@ export default function AdminPage() {
             title={`${String(filtered.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === selectedBlock.id)?.properties?.local_name || selectedBlock.name)} · ${selectedBlock.areaDka ?? "?"} дка`}
             onClear={() => { setSelectedBlock(null); setSheetOpen(false); }}
           >
-            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => { setSelectedBlock(null); setSheetOpen(false); }} onSaved={() => { void load(); void loadFields(selectedId); void loadPlans(selectedId, year); }} />
+            <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} siblings={planBlockOptions(fields?.geojson ?? null)} onClose={() => { setSelectedBlock(null); setSheetOpen(false); }} onSaved={() => { void load(); void loadFields(selectedId); void loadPlans(selectedId, year); }} />
           </MobileSheet>
         ) : null}
       </div>
@@ -463,8 +463,9 @@ export default function AdminPage() {
               const name = String(feature.properties?.local_name || feature.properties?.block_name);
               return (
                 <li key={id} className="border-b border-black/5">
-                  <button className="flex w-full items-center justify-between px-3 py-3 text-left" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(false); setQuery(""); }}>
-                    <span>
+                  <button className="flex w-full items-center justify-between gap-2 px-3 py-3 text-left" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(false); setQuery(""); }}>
+                    <FieldSwatch color={String(feature.properties?.color || "")} />
+                    <span className="min-w-0 flex-1">
                       <span className="block font-medium">{name}</span>
                       <span className="text-xs text-black/50">{String(feature.properties?.crop || "Неопределено")}</span>
                     </span>
@@ -501,8 +502,9 @@ export default function AdminPage() {
                   const step = planSteps[id];
                   return (
                     <li key={id}>
-                      <button className="flex w-full items-center justify-between py-3 text-left" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setMenu(false); }}>
-                        <span>
+                      <button className="flex w-full items-center justify-between gap-2 py-3 text-left" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setMenu(false); }}>
+                        <FieldSwatch color={String(feature.properties?.color || "")} />
+                        <span className="min-w-0 flex-1">
                           <span className="block font-medium">{String(feature.properties?.local_name || feature.properties?.block_name)}</span>
                           {step ? <span className="block text-xs"><span className="text-green-700">{step.done} дка · {step.donePct}%</span>{" · "}<span className="text-red-700">остават {step.remain} дка · {step.remainPct}%</span></span> : null}
                           <span className="text-xs text-black/50">{String(feature.properties?.block_name)}</span>
@@ -604,7 +606,7 @@ export default function AdminPage() {
             </div>
             <div className="min-h-0 overflow-hidden">
               {selectedBlock ? (
-                <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); void loadPlans(selectedId, year); }} />
+                <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} siblings={planBlockOptions(fields?.geojson ?? null)} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); void loadPlans(selectedId, year); }} />
               ) : (
                 <div className="h-full overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
                   <div className="flex items-center justify-between">

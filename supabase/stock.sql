@@ -278,6 +278,141 @@ begin
 end;
 $$;
 
+create or replace function public.add_treatments_from_stock(
+  p_fields jsonb,
+  p_stock_item_id uuid,
+  p_dose numeric,
+  p_season text,
+  p_operation_type text,
+  p_treatment_date date,
+  p_notes text default '',
+  p_bbch text default '',
+  p_wind text default '',
+  p_temp_c text default '',
+  p_humidity text default '',
+  p_yield_kg numeric default null,
+  p_phi_days integer default null,
+  p_water_mm numeric default null
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_client uuid;
+  v_item public.stock_items%rowtype;
+  v_count int;
+  v_need numeric;
+  v_id uuid;
+  rec record;
+begin
+  if auth.uid() is null then
+    raise exception 'Влез в профила.';
+  end if;
+  if p_fields is null or jsonb_typeof(p_fields) <> 'array' or jsonb_array_length(p_fields) = 0 then
+    raise exception 'Няма нива.';
+  end if;
+  if nullif(btrim(p_operation_type), '') is null then
+    raise exception 'Избери обработка.';
+  end if;
+
+  select f.client_id into v_client
+  from jsonb_array_elements(p_fields) elem
+  join public.fields f on f.id = (elem->>'id')::uuid
+  limit 1;
+  if v_client is null or not public.can_stock(v_client) then
+    raise exception 'Нямаш достъп до тази нива.';
+  end if;
+  if exists (
+    select 1
+    from jsonb_array_elements(p_fields) elem
+    left join public.fields f on f.id = (elem->>'id')::uuid and f.client_id = v_client
+    where f.id is null
+  ) then
+    raise exception 'Има нива извън това стопанство.';
+  end if;
+
+  select * into v_item from public.stock_items where id = p_stock_item_id and client_id = v_client;
+  if v_item.id is null then
+    raise exception 'Няма такъв артикул в склада. Първо го заприходи.';
+  end if;
+  if p_dose is null or p_dose <= 0 then
+    raise exception 'Дозата трябва да е число над 0, в % на дка.', v_item.unit;
+  end if;
+
+  select count(*), coalesce(sum(used), 0)
+  into v_count, v_need
+  from (
+    select distinct on (f.id)
+      round(p_dose * coalesce(nullif(elem->>'area', '')::numeric, f.area_dka), 3) as used
+    from jsonb_array_elements(p_fields) elem
+    join public.fields f on f.id = (elem->>'id')::uuid and f.client_id = v_client
+    order by f.id
+  ) rows;
+  if v_count = 0 then
+    raise exception 'Няма нива.';
+  end if;
+  if exists (
+    select 1
+    from (
+      select distinct on (f.id)
+        coalesce(nullif(elem->>'area', '')::numeric, f.area_dka) as area
+      from jsonb_array_elements(p_fields) elem
+      join public.fields f on f.id = (elem->>'id')::uuid and f.client_id = v_client
+      order by f.id
+    ) rows
+    where area is null or area <= 0
+  ) then
+    raise exception 'Няма декари за изписване.';
+  end if;
+  if v_item.quantity < v_need then
+    raise exception 'Не стига. В склада има % % , трябват %.', v_item.quantity, v_item.unit, v_need;
+  end if;
+
+  for rec in
+    select f.id as field_id,
+           round(p_dose * coalesce(nullif(picked.elem->>'area', '')::numeric, f.area_dka), 3) as used,
+           coalesce(nullif(picked.elem->>'area', '')::numeric, f.area_dka) as area
+    from (
+      select distinct on ((elem->>'id')) elem
+      from jsonb_array_elements(p_fields) elem
+      order by (elem->>'id')
+    ) picked
+    join public.fields f on f.id = (picked.elem->>'id')::uuid and f.client_id = v_client
+  loop
+    insert into public.treatments (
+      field_id, season, operation_type, product, norm, treatment_date, notes, created_by,
+      bbch, area_dka, wind, temp_c, humidity, yield_kg, phi_days, water_mm, stock_item_id, used_qty
+    ) values (
+      rec.field_id,
+      coalesce(nullif(btrim(p_season), ''), extract(year from p_treatment_date)::text),
+      p_operation_type,
+      v_item.name,
+      trim(to_char(p_dose, 'FM999990.999')) || ' ' || v_item.unit || '/дка',
+      p_treatment_date,
+      nullif(btrim(p_notes), ''),
+      auth.uid(),
+      nullif(btrim(p_bbch), ''),
+      rec.area,
+      nullif(btrim(p_wind), ''),
+      nullif(btrim(p_temp_c), ''),
+      nullif(btrim(p_humidity), ''),
+      p_yield_kg,
+      p_phi_days,
+      p_water_mm,
+      v_item.id,
+      rec.used
+    ) returning id into v_id;
+    insert into public.stock_moves (item_id, client_id, direction, quantity, field_id, treatment_id, note, created_by)
+    values (v_item.id, v_client, 'out', rec.used, rec.field_id, v_id, 'Изписване към обработка', auth.uid());
+  end loop;
+
+  update public.stock_items set quantity = quantity - v_need where id = v_item.id;
+  return v_count;
+end;
+$$;
+
 create or replace function public.delete_treatment_stock(p_id uuid)
 returns void
 language plpgsql
@@ -419,6 +554,7 @@ revoke all on function public.list_stock(uuid) from public;
 revoke all on function public.list_stock_moves(uuid) from public;
 revoke all on function public.receive_stock(uuid, text, text, text, numeric, text, date, numeric, text) from public;
 revoke all on function public.add_treatment_from_stock(uuid, uuid, numeric, numeric, text, text, date, text, text, text, text, text, numeric, integer, numeric) from public;
+revoke all on function public.add_treatments_from_stock(jsonb, uuid, numeric, text, text, date, text, text, text, text, text, numeric, integer, numeric) from public;
 revoke all on function public.delete_treatment_stock(uuid) from public;
 revoke all on function public.update_stock(uuid, text, text, text, numeric, text, date, numeric, text) from public;
 revoke all on function public.delete_stock(uuid) from public;
@@ -427,6 +563,7 @@ grant execute on function public.list_stock(uuid) to authenticated;
 grant execute on function public.list_stock_moves(uuid) to authenticated;
 grant execute on function public.receive_stock(uuid, text, text, text, numeric, text, date, numeric, text) to authenticated;
 grant execute on function public.add_treatment_from_stock(uuid, uuid, numeric, numeric, text, text, date, text, text, text, text, text, numeric, integer, numeric) to authenticated;
+grant execute on function public.add_treatments_from_stock(jsonb, uuid, numeric, text, text, date, text, text, text, text, text, numeric, integer, numeric) to authenticated;
 grant execute on function public.delete_treatment_stock(uuid) to authenticated;
 grant execute on function public.update_stock(uuid, text, text, text, numeric, text, date, numeric, text) to authenticated;
 grant execute on function public.delete_stock(uuid) to authenticated;

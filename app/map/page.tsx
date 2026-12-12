@@ -6,7 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
-import { FieldList, fieldsTitle } from "@/components/field-list";
+import { FieldList, FieldSwatch, fieldsTitle } from "@/components/field-list";
 import { WarehousePanel } from "@/components/warehouse-panel";
 import { OfflineBanner } from "@/components/offline-banner";
 import { downloadReport, downloadYearReport } from "@/lib/report";
@@ -341,7 +341,7 @@ export default function MapPage() {
             title={`${String(filtered.features.find((feature) => String(feature.properties?.field_id ?? feature.id ?? "") === selected.id)?.properties?.local_name || selected.name)} · ${selected.areaDka ?? "?"} дка`}
             onClear={() => { setSelected(null); setSheetOpen(false); }}
           >
-            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => { setSelected(null); setSheetOpen(false); }} onSaved={() => { void loadActivity(); void loadFields(); void loadPlans(); }} />
+            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={planBlockOptions(fields?.geojson ?? null)} onClose={() => { setSelected(null); setSheetOpen(false); }} onSaved={() => { void loadActivity(); void loadFields(); void loadPlans(); }} />
           </MobileSheet>
         ) : null}
       </div>
@@ -354,8 +354,9 @@ export default function MapPage() {
               const name = String(feature.properties?.local_name || feature.properties?.block_name);
               return (
                 <li key={id} className="border-b border-black/5">
-                  <button className="flex w-full items-center justify-between px-3 py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(false); setQuery(""); }}>
-                    <span>
+                  <button className="flex w-full items-center justify-between gap-2 px-3 py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(false); setQuery(""); }}>
+                    <FieldSwatch color={String(feature.properties?.color || "")} />
+                    <span className="min-w-0 flex-1">
                       <span className="block font-medium">{name}</span>
                       <span className="text-xs text-black/50">{String(feature.properties?.crop || "Неопределено")}</span>
                     </span>
@@ -389,8 +390,9 @@ export default function MapPage() {
                   const step = planSteps[id];
                   return (
                     <li key={id}>
-                      <button className="flex w-full items-center justify-between py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setMenu(false); }}>
-                        <span>
+                      <button className="flex w-full items-center justify-between gap-2 py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setMenu(false); }}>
+                        <FieldSwatch color={String(feature.properties?.color || "")} />
+                        <span className="min-w-0 flex-1">
                           <span className="block font-medium">{String(feature.properties?.local_name || feature.properties?.block_name)}</span>
                           <span className="text-xs text-black/50">{String(feature.properties?.block_name)}</span>
                           {step ? <span className="block text-xs"><span className="text-green-700">{step.done} дка · {step.donePct}%</span>{" · "}<span className="text-red-700">остават {step.remain} дка · {step.remainPct}%</span></span> : null}
@@ -487,7 +489,7 @@ export default function MapPage() {
           </div>
           <div className="min-h-0 overflow-hidden">
             {selected ? (
-              <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); void loadPlans(); }} />
+              <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={planBlockOptions(fields?.geojson ?? null)} onClose={() => setSelected(null)} onSaved={() => { void loadActivity(); void loadFields(); void loadPlans(); }} />
             ) : (
               <div className="h-full overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
                 <h2 className="text-sm">Записи за стопанството</h2>

@@ -12,6 +12,10 @@ function shown(feature: GeoJSON.Feature) {
   return String(feature.properties?.local_name || feature.properties?.block_name || "");
 }
 
+export function FieldSwatch({ color }: { color?: string | null }) {
+  return <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-black/20" style={{ background: color || "#c4a35a" }} />;
+}
+
 export function FieldList({ data, selectedId, crop, plan, progress, onSelect }: { data: GeoJSON.FeatureCollection; selectedId?: string; crop?: string; plan?: string; progress?: Record<string, FieldPlanProgress>; onSelect: (field: Hit) => void }) {
   const rows = [...data.features].sort((left, right) => shown(left).localeCompare(shown(right), "bg"));
   const title = fieldsTitle(crop, plan);
@@ -30,7 +34,8 @@ export function FieldList({ data, selectedId, crop, plan, progress, onSelect }: 
           return (
             <li key={id || file}>
               <button className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-black/5 ${selectedId === id ? "bg-[#234237]/10" : ""}`} type="button" onClick={() => onSelect({ id, name: file, areaDka: area == null || area === "" ? null : Number(area) })}>
-                <span className="min-w-0">
+                <FieldSwatch color={String(feature.properties?.color || "")} />
+                <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{local || file}</span>
                   <span className="block truncate text-xs text-black/50">{[local ? file : "", crop].filter(Boolean).join(" · ")}</span>
                   {step ? (

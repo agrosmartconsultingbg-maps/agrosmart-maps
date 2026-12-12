@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { historyKey, keepSigned, urlsFor } from "@/lib/field-cache";
 import { dropQueued, online, queueJob, readCache, saveBlob, saveCache, updateQueued, type OfflineFile } from "@/lib/offline";
+import { StockPick } from "@/components/warehouse-panel";
 import type { PlanProgress } from "@/components/plan-bar";
 
 const COLORS = ["#FF1A1A", "#FF7A00", "#FFE100", "#00C853", "#0084FF", "#7A00FF", "#FF2D8A"];
@@ -92,11 +93,14 @@ type Soil = {
   pdf_path: string | null;
 };
 
+type Sibling = { id: string; name: string; area: number };
+
 type Props = {
   fieldId: string;
   name: string;
   areaDka: number | null;
   season?: string;
+  siblings?: Sibling[];
   onClose: () => void;
   onSaved?: () => void;
 };
@@ -155,12 +159,15 @@ function addDays(date: string, days: number) {
   return next.toISOString().slice(0, 10);
 }
 
-export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onSaved }: Props) {
+export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [], onClose, onSaved }: Props) {
   type StockItem = { id: string; name: string; kind: string; unit: string; quantity: number };
   const [stock, setStock] = useState<StockItem[]>([]);
   const [stockId, setStockId] = useState("");
   const [plans, setPlans] = useState<PlanProgress[]>([]);
   const [planPick, setPlanPick] = useState("");
+  const [copies, setCopies] = useState<string[]>([]);
+  const [copyPick, setCopyPick] = useState("");
+  const [copyQuery, setCopyQuery] = useState("");
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [soils, setSoils] = useState<Soil[]>([]);
@@ -246,6 +253,9 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   }
 
   useEffect(() => {
+    setCopies([]);
+    setCopyPick("");
+    setCopyQuery("");
     void load();
   }, [fieldId, season]);
 
@@ -408,11 +418,14 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
       const item = stock.find((row) => row.id === chosen);
       if (!item) { setBusy(false); setError("Избери препарат от склада."); return; }
       if (!dose || dose <= 0) { setBusy(false); setError(`Дозата е число в ${item.unit} на дка.`); return; }
-      const { error: saveError } = await supabase.rpc("add_treatment_from_stock", {
-        p_field_id: fieldId,
+      const fields = [
+        { id: fieldId, area: numOrNull(formData.get("area")) ?? areaDka },
+        ...copies.filter((id) => id && id !== fieldId).map((id) => ({ id, area: siblings.find((row) => row.id === id)?.area ?? null })),
+      ];
+      const { data: count, error: saveError } = await supabase.rpc("add_treatments_from_stock", {
+        p_fields: fields,
         p_stock_item_id: chosen,
         p_dose: dose,
-        p_area_dka: numOrNull(formData.get("area")) ?? areaDka,
         p_season: String(formData.get("season") ?? ""),
         p_operation_type: String(formData.get("operation") ?? ""),
         p_treatment_date: String(formData.get("date") ?? today()),
@@ -429,7 +442,31 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
       if (saveError) { setError(saveError.message); return; }
       form.reset();
       setStockId("");
-      setDone("Записано и изписано от склада.");
+      setCopies([]);
+      setCopyPick("");
+      setDone(Number(count) > 1 ? `Записано на ${count} ниви и изписано от склада.` : "Записано и изписано от склада.");
+      await load();
+      onSaved?.();
+      return;
+    }
+    const extra = copies.filter((id) => id && id !== fieldId);
+    if (extra.length > 0 && !online()) {
+      setBusy(false);
+      setError("Копирането към други ниви иска връзка.");
+      return;
+    }
+    if (extra.length > 0) {
+      const targets = [fieldId, ...extra];
+      for (const id of targets) {
+        const area = id === fieldId ? numOrNull(formData.get("area")) : siblings.find((row) => row.id === id)?.area ?? null;
+        const { error: saveError } = await supabase.rpc("add_treatment", { ...treatmentPayload(formData), p_field_id: id, p_area_dka: area });
+        if (saveError) { setBusy(false); setError(saveError.message); return; }
+      }
+      form.reset();
+      setCopies([]);
+      setCopyPick("");
+      setBusy(false);
+      setDone(`Записано на ${targets.length} ниви.`);
       await load();
       onSaved?.();
       return;
@@ -757,12 +794,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
           {item ? (
             <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item.product ?? ""} />
           ) : (
-            <select className="min-w-0 rounded border border-black/10 px-2 py-2 text-base" name="stock" value={stockId} onChange={(event) => setStockId(event.target.value)}>
-              <option value="">От склада</option>
-              {stock.filter((row) => row.quantity > 0).map((row) => (
-                <option key={row.id} value={row.id}>{row.name} · {row.quantity} {row.unit}</option>
-              ))}
-            </select>
+            <StockPick stock={stock} value={stockId} onChange={setStockId} />
           )}
           {item ? (
             <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="norm" placeholder="Доза" defaultValue={item.norm ?? ""} />
@@ -787,6 +819,34 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
             <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="humidity" placeholder="Влажност %" defaultValue={item?.humidity ?? ""} />
           </div>
         </details>
+        {!item && siblings.some((row) => row.id !== fieldId) ? (
+          <div className="space-y-2">
+            <p className="text-xs text-black/60">Същото и на други ниви. На тях се пише цялата им площ.</p>
+            <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси нива" value={copyQuery} onChange={(event) => setCopyQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+            <div className="flex gap-2">
+              <select className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-sm" value={copyPick} onChange={(event) => setCopyPick(event.target.value)}>
+                <option value="">Добави нива</option>
+                {siblings.filter((row) => row.id !== fieldId && !copies.includes(row.id) && (!copyQuery.trim() || row.name.toLowerCase().includes(copyQuery.trim().toLowerCase()))).map((row) => (
+                  <option key={row.id} value={row.id}>{row.name} · {row.area} дка</option>
+                ))}
+              </select>
+              <button className="px-3 py-2 text-sm" type="button" onClick={() => { if (!copyPick || copies.includes(copyPick)) return; setCopies((ids) => [...ids, copyPick]); setCopyPick(""); }} disabled={!copyPick}>Добави</button>
+            </div>
+            {copies.length > 0 ? (
+              <ul className="divide-y divide-black/5 text-sm">
+                {copies.map((id) => {
+                  const row = siblings.find((item) => item.id === id);
+                  return (
+                    <li key={id} className="flex items-center justify-between py-1">
+                      <span>{row ? `${row.name} · ${row.area} дка` : "Нива"}</span>
+                      <button className="px-2 py-1 text-xs text-red-700" type="button" onClick={() => setCopies((ids) => ids.filter((item) => item !== id))}>Махни</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
       </>
     );
   }
