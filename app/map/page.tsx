@@ -151,7 +151,7 @@ export default function MapPage() {
     if (!field) return;
     setSelected(field);
     setMenu(false);
-    setSheetOpen(false);
+    setSheetOpen(true);
   }
 
   async function loadActivity() {
@@ -331,7 +331,7 @@ export default function MapPage() {
         ) : null}
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selected ? "7.5rem" : "0px" } as React.CSSProperties}>
-        {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={(field) => { setSelected(field); setSheetOpen(false); }} onChanged={() => void loadFields()} /> : null}
+        {mobile ? <FieldMap tall data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={(field) => { setSelected(field); setSheetOpen(Boolean(field)); }} onChanged={() => void loadFields()} /> : null}
         {error ? <p className="absolute left-3 right-16 top-16 z-[520] rounded bg-white px-3 py-2 text-sm shadow">{error}</p> : null}
         {selected ? (
           <MobileSheet
@@ -354,7 +354,7 @@ export default function MapPage() {
               const name = String(feature.properties?.local_name || feature.properties?.block_name);
               return (
                 <li key={id} className="border-b border-black/5">
-                  <button className="flex w-full items-center justify-between gap-2 px-3 py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(false); setQuery(""); }}>
+                  <button className="flex w-full items-center justify-between gap-2 px-3 py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(true); setQuery(""); }}>
                     <FieldSwatch color={String(feature.properties?.color || "")} />
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{name}</span>
@@ -390,7 +390,7 @@ export default function MapPage() {
                   const step = planSteps[id];
                   return (
                     <li key={id}>
-                      <button className="flex w-full items-center justify-between gap-2 py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setMenu(false); }}>
+                      <button className="flex w-full items-center justify-between gap-2 py-3 text-left" type="button" onClick={() => { setSelected({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(true); setMenu(false); }}>
                         <FieldSwatch color={String(feature.properties?.color || "")} />
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium">{String(feature.properties?.local_name || feature.properties?.block_name)}</span>

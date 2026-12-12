@@ -50,14 +50,9 @@ function filled(label: string, value: string | number | null | undefined) {
   return `${label}: ${value}`;
 }
 
-function recordLine(item: ReportRow) {
-  const kind = KIND[item.kind ?? ""] ?? item.kind;
-  return [
-    bgDate(item.event_date),
-    item.local_name || item.block,
-    item.area_dka != null ? `${item.area_dka} дка` : "",
-    item.crop,
-    kind,
+function recordParts(item: ReportRow) {
+  const kind = KIND[item.kind ?? ""] ?? item.kind ?? "";
+  const body = [
     item.kind === "treatment" ? item.detail : "",
     item.observation,
     item.recommendation ? `препоръка ${item.recommendation}` : "",
@@ -75,8 +70,16 @@ function recordLine(item: ReportRow) {
     item.notes,
     item.photos && Number(item.photos) > 0 ? `снимки ${item.photos}` : "",
     item.season ? `сезон ${item.season}` : "",
-    item.who,
   ].filter(Boolean).join(" · ");
+  return {
+    date: bgDate(item.event_date),
+    name: item.local_name || item.block || "",
+    dka: item.area_dka != null ? `${item.area_dka} дка` : "",
+    crop: item.crop || "",
+    kind,
+    body,
+    who: item.who || "",
+  };
 }
 
 export function FarmDiary({ rows, onClose, onDownload }: { rows: ReportRow[]; onClose: () => void; onDownload: () => void }) {
@@ -88,10 +91,23 @@ export function FarmDiary({ rows, onClose, onDownload }: { rows: ReportRow[]; on
         <button className="text-sm" type="button" onClick={onDownload}>Експорт отчет</button>
       </div>
       {rows.length === 0 ? <p className="p-4 text-sm">Няма записи за четене. Отвори стопанството веднъж с интернет.</p> : null}
-      <ul className="space-y-1 px-4 py-3">
-        {[...rows].sort((left, right) => String(right.event_date ?? "").localeCompare(String(left.event_date ?? ""))).map((item, index) => (
-          <li key={`${item.block}-${item.event_date}-${index}`} className="rounded bg-white px-3 py-2 text-sm whitespace-nowrap">{recordLine(item)}</li>
-        ))}
+      <ul className="space-y-2 px-3 py-3">
+        {[...rows].sort((left, right) => String(right.event_date ?? "").localeCompare(String(left.event_date ?? ""))).map((item, index) => {
+          const parts = recordParts(item);
+          return (
+            <li key={`${item.block}-${item.event_date}-${index}`} className="rounded bg-white px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-medium">{parts.date}</span>
+                <span>{parts.name}</span>
+                <span className="text-black/60">{parts.dka}</span>
+                {parts.crop ? <span className="text-black/60">{parts.crop}</span> : null}
+                <span className="text-[#234237]">{parts.kind}</span>
+              </div>
+              {parts.body ? <p className="mt-1 whitespace-normal break-words text-black/80">{parts.body}</p> : null}
+              {parts.who ? <p className="mt-1 text-xs text-black/50">{parts.who}</p> : null}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

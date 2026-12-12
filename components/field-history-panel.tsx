@@ -803,7 +803,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           )}
         </div>
         {!item && stock.length === 0 ? <p className="text-xs text-black/50">Складът е празен. Първо заприходи покупката от меню Склад.</p> : null}
-        <textarea className="w-full rounded border border-black/10 px-2 py-1 text-sm" name="notes" placeholder="Бележка" defaultValue={item?.notes ?? ""} rows={2} />
+        <input className="w-full rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="notes" placeholder="Бележка" defaultValue={item?.notes ?? ""} />
         <details className="rounded border border-black/10 px-2" {...(more ? { open: true } : {})}>
           <summary className="cursor-pointer py-2 text-sm">Още — фаза, време, добив</summary>
           <div className="grid grid-cols-2 gap-2 pb-2">
@@ -820,32 +820,35 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           </div>
         </details>
         {!item && siblings.some((row) => row.id !== fieldId) ? (
-          <div className="space-y-2">
-            <p className="text-xs text-black/60">Същото и на други ниви. На тях се пише цялата им площ.</p>
-            <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси нива" value={copyQuery} onChange={(event) => setCopyQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
-            <div className="flex gap-2">
-              <select className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-sm" value={copyPick} onChange={(event) => setCopyPick(event.target.value)}>
-                <option value="">Добави нива</option>
-                {siblings.filter((row) => row.id !== fieldId && !copies.includes(row.id) && (!copyQuery.trim() || row.name.toLowerCase().includes(copyQuery.trim().toLowerCase()))).map((row) => (
-                  <option key={row.id} value={row.id}>{row.name} · {row.area} дка</option>
-                ))}
-              </select>
-              <button className="px-3 py-2 text-sm" type="button" onClick={() => { if (!copyPick || copies.includes(copyPick)) return; setCopies((ids) => [...ids, copyPick]); setCopyPick(""); }} disabled={!copyPick}>Добави</button>
+          <details className="rounded border border-black/10 px-2">
+            <summary className="cursor-pointer py-2 text-sm">Същото на други ниви</summary>
+            <div className="space-y-2 pb-2">
+              <p className="text-xs text-black/60">На тях се пише цялата им площ.</p>
+              <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси нива" value={copyQuery} onChange={(event) => setCopyQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+              <div className="flex gap-2">
+                <select className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-sm" value={copyPick} onChange={(event) => setCopyPick(event.target.value)}>
+                  <option value="">Добави нива</option>
+                  {siblings.filter((row) => row.id !== fieldId && !copies.includes(row.id) && (!copyQuery.trim() || row.name.toLowerCase().includes(copyQuery.trim().toLowerCase()))).map((row) => (
+                    <option key={row.id} value={row.id}>{row.name} · {row.area} дка</option>
+                  ))}
+                </select>
+                <button className="px-3 py-2 text-sm" type="button" onClick={() => { if (!copyPick || copies.includes(copyPick)) return; setCopies((ids) => [...ids, copyPick]); setCopyPick(""); }} disabled={!copyPick}>Добави</button>
+              </div>
+              {copies.length > 0 ? (
+                <ul className="divide-y divide-black/5 text-sm">
+                  {copies.map((id) => {
+                    const row = siblings.find((item) => item.id === id);
+                    return (
+                      <li key={id} className="flex items-center justify-between py-1">
+                        <span>{row ? `${row.name} · ${row.area} дка` : "Нива"}</span>
+                        <button className="px-2 py-1 text-xs text-red-700" type="button" onClick={() => setCopies((ids) => ids.filter((item) => item !== id))}>Махни</button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
             </div>
-            {copies.length > 0 ? (
-              <ul className="divide-y divide-black/5 text-sm">
-                {copies.map((id) => {
-                  const row = siblings.find((item) => item.id === id);
-                  return (
-                    <li key={id} className="flex items-center justify-between py-1">
-                      <span>{row ? `${row.name} · ${row.area} дка` : "Нива"}</span>
-                      <button className="px-2 py-1 text-xs text-red-700" type="button" onClick={() => setCopies((ids) => ids.filter((item) => item !== id))}>Махни</button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-          </div>
+          </details>
         ) : null}
       </>
     );
@@ -875,7 +878,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
   return (
     <aside className="flex h-auto flex-col overflow-hidden bg-white lg:h-full lg:max-h-full lg:rounded-lg lg:border lg:border-black/10">
-      <div className="flex items-start justify-between gap-3 border-b border-black/10 px-4 py-3">
+      <div className="hidden items-start justify-between gap-3 border-b border-black/10 px-4 py-3 lg:flex">
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg">{localName || name}</h2>
           {localName ? <p className="text-xs text-black/40">от файла: {name}</p> : null}
@@ -896,20 +899,27 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       <div className="flex-1 space-y-4 overflow-auto p-4">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
+        {harvestAfter ? (
+          <p className={`lg:hidden ${harvestBlocked ? "text-sm text-red-700" : "text-sm text-[#234237]"}`}>
+            {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
+          </p>
+        ) : null}
         {tab === "work" ? (
         <>
-        <label className="flex flex-col gap-1 text-xs text-black/60">
-          Добави към план
-          <select className="rounded border border-black/10 px-2 py-2 text-base text-black" value={planPick} onChange={(event) => void addFieldToPlan(event.target.value)}>
-            <option value="">Избери план</option>
-            {plans.map((plan) => {
-              const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
-              const title = plan.product ? `${kind} · ${plan.product}` : plan.operation_type;
-              return <option key={plan.id} value={plan.id}>{title} · {plan.planned_dka} дка</option>;
-            })}
-          </select>
-        </label>
-        {plans.length === 0 ? <p className="text-xs text-black/50">Няма план за тази година. Създай го от меню Планове.</p> : null}
+        <details className="rounded border border-black/10 px-2">
+          <summary className="cursor-pointer py-2 text-sm">Добави към план</summary>
+          <label className="flex flex-col gap-1 pb-2 text-xs text-black/60">
+            <select className="rounded border border-black/10 px-2 py-2 text-base text-black" value={planPick} onChange={(event) => void addFieldToPlan(event.target.value)}>
+              <option value="">Избери план</option>
+              {plans.map((plan) => {
+                const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
+                const title = plan.product ? `${kind} · ${plan.product}` : plan.operation_type;
+                return <option key={plan.id} value={plan.id}>{title} · {plan.planned_dka} дка</option>;
+              })}
+            </select>
+          </label>
+          {plans.length === 0 ? <p className="pb-2 text-xs text-black/50">Няма план за тази година. Създай го от меню Планове.</p> : null}
+        </details>
         <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addTreatment}>
           <h3 className="text-sm">Нова обработка</h3>
           {treatmentForm()}
