@@ -1,11 +1,57 @@
-export function filterFields(collection: GeoJSON.FeatureCollection | null, query: string, crop: string, year: string): GeoJSON.FeatureCollection {
+export type FieldSearchIndex = Record<string, string>;
+
+type PlanForIndex = { operation_type: string; product: string | null; blocks?: { field_id: string }[] | null };
+type HistoryForIndex = { variety?: string | null; treatments?: { operation_type?: string | null; product?: string | null }[] | null };
+
+export function fieldId(feature: GeoJSON.Feature) {
+  return String(feature.properties?.field_id ?? feature.id ?? "");
+}
+
+export function searchKey(season: string, id: string) {
+  return `${season}:${id}`;
+}
+
+export function historyText(history: HistoryForIndex) {
+  return [
+    history.variety ?? "",
+    ...(history.treatments ?? []).flatMap((item) => [item.operation_type ?? "", item.product ?? ""]),
+  ].join(" ");
+}
+
+export function planIndex(plans: PlanForIndex[], season: string): FieldSearchIndex {
+  const words: Record<string, string[]> = {};
+  for (const plan of plans) {
+    for (const block of plan.blocks ?? []) {
+      const key = searchKey(season, String(block.field_id));
+      words[key] = [...(words[key] ?? []), plan.operation_type, plan.product ?? ""];
+    }
+  }
+  return Object.fromEntries(Object.entries(words).map(([key, parts]) => [key, parts.join(" ")]));
+}
+
+export function filterFields(
+  collection: GeoJSON.FeatureCollection | null,
+  query: string,
+  crop: string,
+  year: string,
+  indexes: FieldSearchIndex[] = [],
+): GeoJSON.FeatureCollection {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const features = (collection?.features ?? []).filter((feature) => {
-    const name = String(feature.properties?.block_name ?? "").toLowerCase();
-    const local = String(feature.properties?.local_name ?? "").toLowerCase();
     const fieldCrop = String(feature.properties?.crop ?? "");
     const season = String(feature.properties?.crop_season ?? "");
-    const needle = query.trim().toLowerCase();
-    const blockOk = !needle || name.includes(needle) || local.includes(needle);
+    const key = searchKey(year, fieldId(feature));
+    const haystack = [
+      feature.properties?.block_name,
+      feature.properties?.local_name,
+      fieldCrop,
+      feature.properties?.variety,
+      ...indexes.map((index) => index[key]),
+    ]
+      .map((part) => String(part ?? ""))
+      .join(" ")
+      .toLowerCase();
+    const blockOk = tokens.every((token) => haystack.includes(token));
     const cropOk = !crop || (crop === "Неопределено" ? !fieldCrop.trim() : fieldCrop === crop);
     const yearOk = !year || !season || season === year;
     return blockOk && cropOk && yearOk;

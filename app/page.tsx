@@ -3,15 +3,20 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useMapTheme } from "@/lib/map-theme";
+import { ThemeSwitch } from "@/components/map-theme-switch";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [theme, setTheme] = useMapTheme();
+  const [mounted, setMounted] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     void getSupabaseBrowserClient()?.auth.getSession().then(({ data }) => {
       if (data.session) router.replace("/map");
     });
@@ -33,21 +38,28 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center px-6">
-      <form className="w-full max-w-sm space-y-4 rounded-lg border border-black/10 bg-white/80 p-6" onSubmit={onSubmit}>
-        <p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Агро Смарт Консултинг</p>
-        <h1 className="text-2xl">Вход</h1>
-        <label className="block text-sm font-medium text-black/70">
-          Имейл
-          <input className="mt-1 w-full rounded border border-black/10 px-3 py-2" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label className="block text-sm font-medium text-black/70">
-          Парола
-          <input className="mt-1 w-full rounded border border-black/10 px-3 py-2" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </label>
-        <button className="w-full rounded bg-[#234237] px-4 py-2 text-sm text-white" disabled={busy}>{busy ? "Влизам..." : "Вход"}</button>
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
-      </form>
+    <main data-theme={mounted ? theme : undefined} className="map-app grid min-h-screen place-items-center px-4 py-10">
+      <div className="w-full max-w-sm space-y-4">
+        <div className="flex justify-end">
+          <ThemeSwitch theme={theme} onChange={setTheme} compact />
+        </div>
+        <form className="mx-card space-y-5 p-6 shadow-[var(--mx-shadow)]" onSubmit={onSubmit}>
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--mx-accent)]">Агро Смарт Консултинг</p>
+            <h1 className="text-2xl font-semibold tracking-tight">Вход</h1>
+          </div>
+          <label className="mx-label">
+            Имейл
+            <input className="mx-input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </label>
+          <label className="mx-label">
+            Парола
+            <input className="mx-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </label>
+          <button className="mx-btn mx-btn-primary w-full" disabled={busy}>{busy ? "Влизам..." : "Вход"}</button>
+          {error ? <p role="alert" className="mx-note mx-note-danger">{error}</p> : null}
+        </form>
+      </div>
     </main>
   );
 }

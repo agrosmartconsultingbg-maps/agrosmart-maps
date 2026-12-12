@@ -1,26 +1,37 @@
 import { cropTotals } from "@/lib/field-filter";
 
-export function CropBar({ data, scroll, crop, onCrop }: { data: GeoJSON.FeatureCollection | null; scroll?: boolean; crop?: string; onCrop?: (value: string) => void }) {
+const SHADES = [100, 72, 48, 30, 18];
+const chipClass = "mx-chip shrink-0 whitespace-nowrap px-2.5 py-1 text-[11px] xl:text-xs";
+
+function shade(index: number) {
+  return `color-mix(in srgb, var(--mx-accent) ${SHADES[index % SHADES.length]}%, var(--mx-muted-surface))`;
+}
+
+export function CropBar({ data, crop, onCrop }: { data: GeoJSON.FeatureCollection | null; crop?: string; onCrop?: (value: string) => void }) {
   const rows = cropTotals(data);
   const total = rows.reduce((sum, row) => sum + row.dka, 0);
   if (rows.length === 0) return null;
   const pick = (value: string) => onCrop?.(crop === value ? "" : value);
-  if (scroll) {
-    return (
-      <div className="flex h-7 items-center gap-3 overflow-x-auto px-3 text-xs whitespace-nowrap">
-        <button className={!crop ? "font-medium" : ""} type="button" onClick={() => onCrop?.("")}>Общо {Math.round(total * 100) / 100} дка</button>
-        {rows.map((row) => (
-          <button key={row.crop} className={crop === row.crop ? "font-medium underline" : ""} type="button" onClick={() => pick(row.crop)}>{row.crop} {row.dka} дка · {row.pct}%</button>
+  return (
+    <div className="space-y-2">
+      <div className="mx-meter" aria-hidden>
+        {rows.map((row, index) => (
+          <span key={row.crop} title={`${row.crop}: ${row.pct}%`} style={{ width: `${row.pct}%`, background: shade(index) }} />
         ))}
       </div>
-    );
-  }
-  return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-black/10 px-4 py-2 text-xs text-black/70 sm:px-6">
-      <button className={!crop ? "font-medium text-black" : "font-medium"} type="button" onClick={() => onCrop?.("")}>Общо {Math.round(total * 100) / 100} дка</button>
-      {rows.map((row) => (
-        <button key={row.crop} className={crop === row.crop ? "font-medium text-black underline" : "hover:text-black"} type="button" onClick={() => pick(row.crop)}>{row.crop} {row.dka} дка · {row.pct}%</button>
-      ))}
+      <div role="group" aria-label="Филтър по култура" className="flex flex-wrap gap-1.5">
+        <button className={chipClass} type="button" aria-pressed={!crop} onClick={() => onCrop?.("")}>
+          <span>Всички · {Math.round(total * 100) / 100} дка</span>
+        </button>
+        {rows.map((row) => {
+          const label = `${row.crop} · ${row.dka} дка · ${row.pct}%`;
+          return (
+            <button key={row.crop} className={chipClass} type="button" title={label} aria-pressed={crop === row.crop} onClick={() => pick(row.crop)}>
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

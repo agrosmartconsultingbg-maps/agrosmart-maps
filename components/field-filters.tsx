@@ -13,25 +13,30 @@ type Props = {
   onDeleteYear: () => void;
   onExportYear: () => void;
   hideActions?: boolean;
+  hideSearch?: boolean;
 };
 
-export function FieldFilters({ query, crop, year, crops, years, onQuery, onCrop, onYear, onNewYear, onDeleteYear, onExportYear, hideActions, hideSearch }: Props & { hideSearch?: boolean }) {
+export function FieldFilters({ query, crop, year, crops, years, onQuery, onCrop, onYear, onNewYear, onDeleteYear, onExportYear, hideActions, hideSearch }: Props) {
   return (
-    <div className="grid gap-2 sm:grid-cols-[1fr_10rem_8rem_auto]">
-      {hideSearch ? null : <input className="w-full rounded border border-black/10 bg-white px-3 py-2 text-sm" placeholder="Търси нива" value={query} onChange={(e) => onQuery(e.target.value)} />}
-      <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={crop} onChange={(e) => onCrop(e.target.value)}>
-        <option value="">Всички култури</option>
-        {crops.map((item) => <option key={item} value={item}>{item}</option>)}
-      </select>
-      <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={year} onChange={(e) => onYear(e.target.value)}>
-        {years.map((item) => <option key={item} value={item}>{item}</option>)}
-      </select>
-      {hideActions ? null : (
-      <div className="flex flex-wrap gap-2">
-        <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm" type="button" onClick={onNewYear}>Нова година</button>
-        <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm text-red-700" type="button" onClick={onDeleteYear} disabled={!year}>Изтрий година</button>
-        <button className="rounded border border-black/10 bg-white px-3 py-2 text-sm" type="button" onClick={onExportYear} disabled={!year}>Годината</button>
+    <div className="grid gap-2">
+      {hideSearch ? null : (
+        <input className="mx-input" type="search" aria-label="Търси нива" placeholder="Търси нива" value={query} onChange={(event) => onQuery(event.target.value)} />
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <select className="mx-input" aria-label="Култура" value={crop} onChange={(event) => onCrop(event.target.value)}>
+          <option value="">Всички култури</option>
+          {crops.map((item) => <option key={item} value={item}>{item}</option>)}
+        </select>
+        <select className="mx-input" aria-label="Година" value={year} onChange={(event) => onYear(event.target.value)}>
+          {years.map((item) => <option key={item} value={item}>{item}</option>)}
+        </select>
       </div>
+      {hideActions ? null : (
+        <div className="flex flex-wrap gap-2">
+          <button className="mx-btn mx-btn-quiet px-2 text-xs" type="button" onClick={onNewYear}>Нова година</button>
+          <button className="mx-btn mx-btn-quiet px-2 text-xs" type="button" onClick={onExportYear} disabled={!year}>Годината</button>
+          <button className="mx-btn mx-btn-danger px-2 text-xs" type="button" onClick={onDeleteYear} disabled={!year}>Изтрий година</button>
+        </div>
       )}
     </div>
   );

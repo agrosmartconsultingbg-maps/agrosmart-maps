@@ -49,7 +49,7 @@ export function OfflineBanner() {
 
   if (!off && waiting === 0) return null;
   return (
-    <div className="bg-[#234237] px-4 py-2 text-center text-sm text-white lg:static">
+    <div className="bg-[var(--mx-accent)] px-4 py-2 text-center text-sm text-[var(--mx-accent-ink)] lg:static">
       {off ? "Офлайн — работиш от запазеното. Промените чакат връзка." : `Изпращам ${waiting} записа.`}
     </div>
   );

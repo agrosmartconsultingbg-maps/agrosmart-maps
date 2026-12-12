@@ -6,6 +6,7 @@ import { historyKey, keepSigned, urlsFor } from "@/lib/field-cache";
 import { dropQueued, online, queueJob, readCache, saveBlob, saveCache, updateQueued, type OfflineFile } from "@/lib/offline";
 import { StockPick } from "@/components/warehouse-panel";
 import type { PlanProgress } from "@/components/plan-bar";
+import { ClipboardList, Droplets, Eye, FlaskConical, Leaf, Plus, Sprout, SprayCan, Tractor, Wheat, X, type LucideIcon } from "lucide-react";
 
 const COLORS = ["#FF1A1A", "#FF7A00", "#FFE100", "#00C853", "#0084FF", "#7A00FF", "#FF2D8A"];
 const CROPS = ["Пшеница", "Ечемик", "Слънчоглед", "Царевица", "Рапица", "Кариандър", "Люцерна"];
@@ -49,13 +50,13 @@ function OperationPick({ value, onChange }: { value?: string; onChange?: (operat
   }
 
   return (
-    <div className="space-y-1">
-      <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" value={group} onChange={(event) => chooseGroup(event.target.value)}>
+    <div className="space-y-2">
+      <select className="mx-input" value={group} onChange={(event) => chooseGroup(event.target.value)}>
         <option value="">Въведи обработка</option>
         {MENU.map((entry, index) => <option key={entry.name} value={entry.name}>{index + 1}. {entry.name}</option>)}
       </select>
       {current ? (
-        <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" value={item} onChange={(event) => chooseItem(event.target.value)}>
+        <select className="mx-input" value={item} onChange={(event) => chooseItem(event.target.value)}>
           {current.items.map((name) => <option key={name}>{name}</option>)}
         </select>
       ) : null}
@@ -159,8 +160,8 @@ function FilePick({ name, accept, multiple, label, hint }: { name: string; accep
 
   return (
     <div className="space-y-2">
-      <button className="rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={() => input.current?.click()}>{label}</button>
-      <span className="ml-2 text-xs text-black/50">{names.length > 0 ? names.join(", ") : hint}</span>
+      <button className="mx-btn px-2 py-1 text-xs" type="button" onClick={() => input.current?.click()}>{label}</button>
+      <span className="ml-2 text-xs mx-muted">{names.length > 0 ? names.join(", ") : hint}</span>
       <input ref={input} className="hidden" name={name} type="file" accept={accept} multiple={multiple} onChange={choose} />
       {previews.length > 0 ? (
         <div className="flex flex-wrap gap-2">
@@ -198,6 +199,53 @@ function addDays(date: string, days: number) {
   return next.toISOString().slice(0, 10);
 }
 
+const TABS = [
+  { id: "overview", label: "Преглед" },
+  { id: "history", label: "История" },
+] as const;
+
+type TimelineEntry = { key: string; date: string; treatment?: Treatment; visit?: Visit; soil?: Soil };
+
+function operationIcon(operation: string): LucideIcon {
+  if (operation.includes("Сеитба")) return Sprout;
+  if (operation.startsWith("Почвообработка")) return Tractor;
+  if (operation.startsWith("Торене")) return Leaf;
+  if (operation.startsWith("Пръскане")) return SprayCan;
+  if (/Жътва|Косене|Балиране/.test(operation)) return Wheat;
+  if (operation.includes("Поливане")) return Droplets;
+  return ClipboardList;
+}
+
+function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="mx-card p-3">
+      <dt className="text-xs font-medium mx-muted">{label}</dt>
+      <dd className="mt-1 truncate text-sm font-semibold">{value}</dd>
+      {hint ? <dd className="mt-0.5 line-clamp-2 text-xs mx-muted">{hint}</dd> : null}
+    </div>
+  );
+}
+
+function TimelineDot({ icon: Icon, accent = false }: { icon: LucideIcon; accent?: boolean }) {
+  return (
+    <span aria-hidden className={`absolute left-0 top-3 grid h-7 w-7 place-items-center rounded-full border ${accent ? "border-transparent bg-[var(--mx-accent)] text-[var(--mx-accent-ink)]" : "border-[var(--mx-line)] bg-[var(--mx-card)] text-[var(--mx-muted)]"}`}>
+      <Icon className="h-3.5 w-3.5" />
+    </span>
+  );
+}
+
+function EntryFooter({ who, onEdit, onDelete }: { who: string | null; onEdit?: () => void; onDelete: () => void }) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <span className="text-xs mx-muted">{who || "Без име"}</span>
+      <div className="flex gap-1.5">
+        {onEdit ? <button className="mx-btn mx-btn-quiet" type="button" onClick={onEdit}>Промени</button> : null}
+        <button className="mx-btn mx-btn-danger" type="button" onClick={onDelete}>Изтрий</button>
+      </div>
+    </div>
+  );
+}
+
 export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [], onClose, onSaved }: Props) {
   type StockItem = { id: string; name: string; kind: string; unit: string; quantity: number };
   const [stock, setStock] = useState<StockItem[]>([]);
@@ -219,9 +267,10 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
   const [sowingDate, setSowingDate] = useState("");
   const [localName, setLocalName] = useState("");
   const [color, setColor] = useState("#c4a35a");
-  const [tab, setTab] = useState<"overview" | "history">("overview");
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("overview");
   const [formOp, setFormOp] = useState("");
   const [formKey, setFormKey] = useState(0);
+  const [composer, setComposer] = useState<"operation" | "visit" | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -836,31 +885,31 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       <>
         <OperationPick value={item?.operation_type} onChange={item ? undefined : setFormOp} />
         <div className="grid grid-cols-2 gap-2">
-          <label className="flex min-w-0 flex-col gap-1 text-xs text-black/60">
+          <label className="mx-label min-w-0">
             Обработени дка
-            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base text-black" name="area" type="number" min="0" step="0.01" placeholder="дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
+            <input className="mx-input" name="area" type="number" min="0" step="0.01" placeholder="дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
           </label>
-          <label className="flex min-w-0 flex-col gap-1 text-xs text-black/60">
+          <label className="mx-label min-w-0">
             Дата
-            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base text-black" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
+            <input className="mx-input" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
           </label>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {item ? (
-            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item.product ?? ""} />
+            <input className="mx-input" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item.product ?? ""} />
           ) : (
             <StockPick stock={stock} value={stockId} onChange={setStockId} compact />
           )}
-          <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name={item && !harvest && !irrigation ? "norm" : "dose"} type="number" min="0" step="0.001" placeholder={doseHint} defaultValue={doseDefault ?? ""} />
+          <input className="mx-input" name={item && !harvest && !irrigation ? "norm" : "dose"} type="number" min="0" step="0.001" placeholder={doseHint} defaultValue={doseDefault ?? ""} />
         </div>
-        {!item && stock.length === 0 ? <p className="text-xs text-black/50">Складът е празен. Първо заприходи покупката от меню Склад.</p> : null}
+        {!item && stock.length === 0 ? <p className="text-xs mx-muted">Складът е празен. Първо заприходи покупката от меню Склад.</p> : null}
         {!item && siblings.some((row) => row.id !== fieldId) ? (
-          <details className="rounded border border-black/10 px-2">
-            <summary className="cursor-pointer py-2 text-sm">Същото на други ниви{copies.length > 0 ? ` · ${copies.length}` : ""}</summary>
-            <div className="space-y-2 pb-2">
-              <p className="text-xs text-black/60">На тях се пише цялата им площ. Пипаш реда, за да я добавиш или махнеш.</p>
-              <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси нива" value={copyQuery} onChange={(event) => setCopyQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
-              <ul className="max-h-40 divide-y divide-black/5 overflow-auto text-sm">
+          <details className="mx-disclosure">
+            <summary>Същото на други ниви{copies.length > 0 ? ` · ${copies.length}` : ""}</summary>
+            <div className="space-y-2 pb-3">
+              <p className="text-xs mx-muted">На тях се пише цялата им площ. Пипаш реда, за да я добавиш или махнеш.</p>
+              <input className="mx-input" placeholder="Търси нива" value={copyQuery} onChange={(event) => setCopyQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+              <ul className="max-h-40 divide-y divide-[var(--mx-line)] overflow-auto text-sm">
                 {siblings
                   .filter((row) => row.id !== fieldId && (!copyQuery.trim() || row.name.toLowerCase().includes(copyQuery.trim().toLowerCase())))
                   .sort((left, right) => Number(copies.includes(right.id)) - Number(copies.includes(left.id)) || left.name.localeCompare(right.name, "bg"))
@@ -868,21 +917,22 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
                     const on = copies.includes(row.id);
                     return (
                       <li key={row.id}>
-                        <button className="flex w-full items-center justify-between gap-2 py-2 text-left" type="button" onClick={() => setCopies((ids) => on ? ids.filter((id) => id !== row.id) : [...ids, row.id])}>
+                        <button className="flex w-full items-center justify-between gap-2 border-0 py-2 text-left" type="button" onClick={() => setCopies((ids) => on ? ids.filter((id) => id !== row.id) : [...ids, row.id])}>
                           <span className="min-w-0">{row.name} · {row.area} дка</span>
-                          <span className={on ? "shrink-0 text-[#234237]" : "shrink-0 text-black/40"}>{on ? "Добавена" : "Добави"}</span>
+                          <span className={on ? "shrink-0 font-semibold text-[var(--mx-accent)]" : "shrink-0 mx-muted"}>{on ? "Добавена" : "Добави"}</span>
                         </button>
                       </li>
                     );
                   })}
               </ul>
-              {copyQuery.trim() && !siblings.some((row) => row.id !== fieldId && row.name.toLowerCase().includes(copyQuery.trim().toLowerCase())) ? <p className="text-xs text-black/50">Няма такава нива.</p> : null}
+              {copyQuery.trim() && !siblings.some((row) => row.id !== fieldId && row.name.toLowerCase().includes(copyQuery.trim().toLowerCase())) ? <p className="text-xs mx-muted">Няма такава нива.</p> : null}
             </div>
           </details>
         ) : null}
       </>
     );
   }
+
 
   function treatmentLine(item: Treatment) {
     const harvest = item.operation_type.includes("Жътва");
@@ -908,164 +958,290 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
     .at(-1);
   const harvestBlocked = harvestAfter ? harvestAfter >= today() : false;
 
+  function openComposer(kind: "operation" | "visit") {
+    setComposer(kind);
+    setDone("");
+    setError("");
+  }
+
+  const timeline = [
+    ...treatments.map((item): TimelineEntry => ({ key: `treatment-${item.id}`, date: item.treatment_date, treatment: item })),
+    ...visits.map((item): TimelineEntry => ({ key: `visit-${item.id}`, date: item.visit_date, visit: item })),
+    ...soils.map((item): TimelineEntry => ({ key: `soil-${item.id}`, date: item.sample_date, soil: item })),
+  ].sort((left, right) => right.date.localeCompare(left.date));
+  const latestTreatment = [...treatments].sort((left, right) => right.treatment_date.localeCompare(left.treatment_date))[0];
+  const latestVisit = [...visits].sort((left, right) => right.visit_date.localeCompare(left.visit_date))[0];
+
+  function treatmentEntry(item: Treatment) {
+    const Icon = operationIcon(item.operation_type);
+    return (
+      <li key={`treatment-${item.id}`} className="relative pl-10">
+        <TimelineDot icon={Icon} accent />
+        <article className="mx-card p-3 text-sm">
+          {editing === item.id ? (
+            <form className="space-y-3" onSubmit={(event) => void saveTreatment(event, item.id)}>
+              {treatmentForm(item)}
+              <div className="flex gap-2">
+                <button className="mx-btn mx-btn-primary" type="submit">Запази</button>
+                <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setEditing("")}>Откажи</button>
+              </div>
+            </form>
+          ) : (
+            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+              <span className="text-sm">{[bgDate(item.treatment_date), item.operation_type, treatmentLine(item), item.who || "Без име"].filter(Boolean).join(" · ")}</span>
+              <button className="mx-btn mx-btn-quiet shrink-0 text-xs" type="button" onClick={() => setEditing(item.id)}>Промени</button>
+              <button className="mx-btn mx-btn-danger shrink-0 text-xs" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
+            </div>
+          )}
+        </article>
+      </li>
+    );
+  }
+
+  function visitEntry(item: Visit) {
+    return (
+      <li key={`visit-${item.id}`} className="relative pl-10">
+        <TimelineDot icon={Eye} />
+        <article className="mx-card p-3 text-sm">
+          {editing === item.id ? (
+            <form className="space-y-3" onSubmit={(event) => void saveVisit(event, item)}>
+              <input className="mx-input" name="date" type="date" defaultValue={item.visit_date} required />
+              <textarea className="mx-input" name="observation" defaultValue={item.observation ?? ""} rows={2} placeholder="Наблюдение" />
+              <textarea className="mx-input" name="recommendation" defaultValue={item.recommendation ?? ""} rows={2} placeholder="Препоръка" />
+              <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
+              <div className="flex gap-2">
+                <button className="mx-btn mx-btn-primary" type="submit">Запази</button>
+                <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setEditing("")}>Откажи</button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="flex items-baseline justify-between gap-2">
+                <h4 className="font-semibold">Визита</h4>
+                <time className="shrink-0 text-xs mx-muted" dateTime={item.visit_date}>{bgDate(item.visit_date)}</time>
+              </div>
+              {item.observation ? <p className="mt-1">{item.observation}</p> : null}
+              {item.recommendation ? <p className="mt-1 mx-muted">Препоръка: {item.recommendation}</p> : null}
+              {(item.photos ?? []).length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(item.photos ?? []).map((path) => photos[path] ? (
+                    <button key={path} className="overflow-hidden rounded-lg border-0 p-0" type="button" onClick={() => {
+                      const urls = visits.flatMap((visit) => (visit.photos ?? []).map((itemPath) => photos[itemPath]).filter(Boolean));
+                      setGallery(urls);
+                      setPhotoAt(Math.max(0, urls.indexOf(photos[path])));
+                    }}>
+                      <img className="h-24 w-24 object-cover" src={photos[path]} alt="Снимка от огледа" />
+                    </button>
+                  ) : null)}
+                </div>
+              ) : null}
+              <EntryFooter who={item.who} onEdit={() => setEditing(item.id)} onDelete={() => void removeVisit(item.id)} />
+            </>
+          )}
+        </article>
+      </li>
+    );
+  }
+
+  function soilEntry(item: Soil) {
+    const values = [
+      item.ph != null ? `pH ${item.ph}` : "",
+      item.nitrogen != null ? `N ${item.nitrogen}` : "",
+      item.phosphorus != null ? `P ${item.phosphorus}` : "",
+      item.potassium != null ? `K ${item.potassium}` : "",
+      item.organic != null ? `орг. ${item.organic}` : "",
+    ].filter(Boolean).join(" · ") || "Без числа";
+    return (
+      <li key={`soil-${item.id}`} className="relative pl-10">
+        <TimelineDot icon={FlaskConical} />
+        <article className="mx-card p-3 text-sm">
+          <div className="flex items-baseline justify-between gap-2">
+            <h4 className="font-semibold">Почвен анализ</h4>
+            <time className="shrink-0 text-xs mx-muted" dateTime={item.sample_date}>{bgDate(item.sample_date)}</time>
+          </div>
+          <p className="mt-1 mx-muted">{values}</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            {item.pdf_path && docs[item.pdf_path] ? <a className="text-xs font-medium underline" href={docs[item.pdf_path]} target="_blank" rel="noreferrer">PDF</a> : <span />}
+            <button className="mx-btn mx-btn-danger" type="button" onClick={() => void removeSoil(item.id)}>Изтрий</button>
+          </div>
+        </article>
+      </li>
+    );
+  }
+
   return (
-    <aside className="flex h-auto flex-col overflow-hidden bg-white lg:h-full lg:max-h-full lg:rounded-lg lg:border lg:border-black/10">
-      <div className="border-b border-black/10 px-3 py-2">
+    <aside className="flex min-h-0 flex-1 flex-col">
+      <header className="shrink-0 space-y-2 px-4 pb-3 pt-3">
         <div className="flex items-center gap-2">
-          <span className="shrink-0 text-sm font-medium">{name}</span>
-          <span className="shrink-0 text-xs text-black/50">{areaDka != null ? `${areaDka} дка` : ""}</span>
-          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Име на нивата" value={localName} onChange={(e) => setLocalName(e.target.value)} onBlur={() => void saveLocalName()} onKeyDown={commitMeta} />
-          <button className="shrink-0 rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={onClose}>Затвори</button>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="hidden min-w-0 truncate text-base font-semibold lg:block lg:max-w-[14rem]">{localName || name}</h2>
+            {localName ? <span className="hidden min-w-0 truncate text-xs mx-muted lg:inline">от файла: {name}</span> : null}
+            <span className="mx-badge">{areaDka != null ? `${areaDka} дка` : "Без площ"}</span>
+            <input className="min-w-0 flex-1 mx-input text-sm" placeholder="Име на нивата" value={localName} onChange={(e) => setLocalName(e.target.value)} onBlur={() => void saveLocalName()} onKeyDown={commitMeta} />
+            <span className="mx-badge mx-badge-accent">{crop || "Без култура"}</span>
+          </div>
+          <button className="mx-btn mx-btn-quiet mx-btn-icon hidden lg:grid" type="button" aria-label="Затвори" title="Затвори" onClick={onClose}>
+            <X className="h-4 w-4" aria-hidden />
+          </button>
         </div>
-        <div className="mt-1 flex items-center gap-1">
-          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} onBlur={() => void saveParcelMeta()} onKeyDown={commitMeta} />
-          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Предшественик" list="crops" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} onBlur={() => void saveParcelMeta()} onKeyDown={commitMeta} />
-          <span className="shrink-0 text-xs text-black/60">Избери цвят:</span>
-          <ColorDot color={color} onChange={(next) => void saveColor(next)} />
-        </div>
-        <datalist id="crops">{CROPS.map((item) => <option key={item} value={item} />)}</datalist>
+        <button className="mx-btn mx-btn-primary w-full" type="button" onClick={() => openComposer("operation")}>
+          <Plus className="h-4 w-4" aria-hidden />
+          Въведи операция
+        </button>
+      </header>
+
+      <nav role="tablist" aria-label="Раздели на нивата" className="grid shrink-0 grid-cols-2 border-y border-[var(--mx-line)] px-2">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            id={`inspector-tab-${item.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            aria-controls={`inspector-panel-${item.id}`}
+            className="mx-tab"
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <div id={`inspector-panel-${tab}`} role="tabpanel" aria-labelledby={`inspector-tab-${tab}`} className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+        {error ? <p role="alert" className="mx-note mx-note-danger">{error}</p> : null}
+        {done ? <p role="status" className="mx-note">{done}</p> : null}
         {harvestAfter ? (
-          <p className={`mt-1 text-xs ${harvestBlocked ? "text-red-700" : "text-[#234237]"}`}>
+          <p className={harvestBlocked ? "mx-note mx-note-danger" : "mx-note"}>
             {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
           </p>
         ) : null}
-      </div>
-      <div className="flex gap-1 border-b border-black/10 px-3 py-1">
-        {([["overview", "Преглед"], ["history", "История"]] as const).map(([id, label]) => (
-          <button key={id} className={`rounded-full px-4 py-1 text-xs ${tab === id ? "bg-[#234237] text-white" : "bg-black/5 text-black/70"}`} type="button" onClick={() => setTab(id)}>{label}</button>
-        ))}
-      </div>
-      <div className="flex-1 space-y-2 overflow-auto p-3">
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
+
+        {composer === "operation" ? (
+          <form className="mx-card space-y-2 p-3" onSubmit={addTreatment}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Въведи обработка</h3>
+              <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setComposer(null)}>Откажи</button>
+            </div>
+            {treatmentForm()}
+          </form>
+        ) : null}
+
+        {composer === "visit" ? (
+          <form className="mx-card space-y-3 p-4" onSubmit={addVisit}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Нова визита</h3>
+              <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setComposer(null)}>Откажи</button>
+            </div>
+            <input className="mx-input" name="date" type="date" defaultValue={today()} required />
+            <textarea className="mx-input" name="observation" placeholder="Наблюдение" rows={2} />
+            <textarea className="mx-input" name="recommendation" placeholder="Препоръка" rows={2} />
+            <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
+            <button className="mx-btn mx-btn-primary w-full" type="submit" disabled={busy}>Запиши</button>
+          </form>
+        ) : null}
+
         {tab === "overview" ? (
-        <>
-        <details className="rounded border border-black/10 px-2">
-          <summary className="cursor-pointer py-2 text-sm">Добави към план</summary>
-          <label className="flex flex-col gap-1 pb-2 text-xs text-black/60">
-            <select className="rounded border border-black/10 px-2 py-2 text-base text-black" value={planPick} onChange={(event) => void addFieldToPlan(event.target.value)}>
-              <option value="">Избери план</option>
-              {plans.map((plan) => {
-                const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
-                const title = plan.product ? `${kind} · ${plan.product}` : plan.operation_type;
-                return <option key={plan.id} value={plan.id}>{title} · {plan.planned_dka} дка</option>;
-              })}
-            </select>
-          </label>
-          {plans.length === 0 ? <p className="pb-2 text-xs text-black/50">Няма план за тази година. Създай го от меню Планове.</p> : null}
-        </details>
-        <form key={formKey} className="space-y-1" onSubmit={addTreatment}>
-          {treatmentForm()}
-          <button className="rounded bg-[#234237] px-3 py-1.5 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
-        </form>
-        <form className="space-y-2 rounded border border-black/10 p-2" onSubmit={addVisit}>
-          <h3 className="text-sm">Нова визита</h3>
-          <input className="w-full rounded border border-black/10 px-2 py-1.5 text-base" name="date" type="date" defaultValue={today()} required />
-          <textarea className="w-full rounded border border-black/10 px-2 py-1.5 text-base" name="observation" placeholder="Наблюдение" rows={2} />
-          <textarea className="w-full rounded border border-black/10 px-2 py-1.5 text-base" name="recommendation" placeholder="Препоръка" rows={2} />
-          <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
-          <button className="rounded bg-[#234237] px-3 py-1.5 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
-        </form>
-        <form className="space-y-2 rounded border border-black/10 p-2" onSubmit={addSoil}>
-          <h3 className="text-sm">Нов почвен анализ</h3>
-          <input className="w-full rounded border border-black/10 px-2 py-1.5 text-base" name="date" type="date" defaultValue={today()} required />
-          <div className="grid grid-cols-3 gap-2">
-            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="ph" placeholder="pH" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="n" placeholder="N" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="p" placeholder="P" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="k" placeholder="K" />
-            <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="organic" placeholder="Органично" />
-          </div>
-          <FilePick name="pdf" accept="application/pdf" label="Качи PDF" hint="почвен анализ" />
-          <button className="rounded bg-[#234237] px-3 py-1.5 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
-        </form>
-        </>
+          <>
+            <dl className="grid grid-cols-2 gap-2">
+              <Metric label="Площ" value={areaDka != null ? `${areaDka} дка` : "Няма"} />
+              <Metric label="Култура" value={crop || "Няма"} hint={variety || undefined} />
+              <Metric label="Сеитба" value={sowingDate ? bgDate(sowingDate) : "Няма"} />
+              <Metric label="Предшественик" value={previousCrop || "Няма"} />
+              <Metric label="Последна обработка" value={latestTreatment ? bgDate(latestTreatment.treatment_date) : "Няма"} hint={latestTreatment?.operation_type} />
+              <Metric label="Последна визита" value={latestVisit ? bgDate(latestVisit.visit_date) : "Няма"} hint={latestVisit?.observation ?? undefined} />
+            </dl>
+
+            <details className="mx-disclosure">
+              <summary>Добави към план</summary>
+              <div className="pb-3">
+                <label className="mx-label">
+                  План
+                  <select className="mx-input" value={planPick} onChange={(event) => void addFieldToPlan(event.target.value)}>
+                    <option value="">Избери план</option>
+                    {plans.map((plan) => {
+                      const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
+                      const title = plan.product ? `${kind} · ${plan.product}` : plan.operation_type;
+                      return <option key={plan.id} value={plan.id}>{title} · {plan.planned_dka} дка</option>;
+                    })}
+                  </select>
+                </label>
+                {plans.length === 0 ? <p className="mt-2 text-xs mx-muted">Няма план за тази година. Създай го от меню Планове.</p> : null}
+              </div>
+            </details>
+
+            <details className="mx-disclosure">
+              <summary>Нива: име, цвят, култура</summary>
+              <div className="space-y-3 pb-3">
+                <form className="flex gap-2" onSubmit={saveLocalName}>
+                  <input className="mx-input" aria-label="Име на нивата" placeholder="Твое име" value={localName} onChange={(event) => setLocalName(event.target.value)} />
+                  <button className="mx-btn mx-btn-primary" disabled={busy}>Запиши</button>
+                </form>
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Цвят на нивата">
+                  <span className="text-xs mx-muted">Избери цвят:</span>
+                  {COLORS.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-label={`Цвят ${item}`}
+                      aria-pressed={color === item}
+                      className="h-7 w-7 rounded-full border border-[var(--mx-line)]"
+                      style={{ background: item, outline: color === item ? "2px solid var(--mx-ink)" : "none", outlineOffset: 2 }}
+                      onClick={() => void saveColor(item)}
+                    />
+                  ))}
+                  <input className="h-7 w-7 cursor-pointer rounded-full" type="color" aria-label="Друг цвят" value={color} onChange={(event) => void saveColor(event.target.value)} />
+                </div>
+                <form className="grid grid-cols-2 gap-2" onSubmit={(e) => { e.preventDefault(); void saveParcelMeta(); }}>
+                  <input className="mx-input" aria-label="Култура" placeholder="Култура" list="crops" value={crop} onChange={(e) => setCrop(e.target.value)} />
+                  <input className="mx-input" aria-label="Сезон" placeholder="Сезон" value={cropSeason} onChange={(e) => setCropSeason(e.target.value)} />
+                  <input className="mx-input" aria-label="Сорт" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} />
+                  <input className="mx-input" aria-label="Дата на сеитба" type="date" value={sowingDate} onChange={(e) => setSowingDate(e.target.value)} />
+                  <input className="col-span-2 mx-input" aria-label="Предшественик" placeholder="Предшественик" list="crops" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} />
+                  <datalist id="crops">{CROPS.map((name) => <option key={name} value={name} />)}</datalist>
+                  <button className="mx-btn mx-btn-primary col-span-2 w-full" disabled={busy}>Запиши културата</button>
+                </form>
+              </div>
+            </details>
+
+            <details className="mx-disclosure">
+              <summary>Почвен анализ · {soils.length}</summary>
+              <form className="space-y-3 pb-3" onSubmit={addSoil}>
+                <input className="mx-input" name="date" type="date" aria-label="Дата на анализа" defaultValue={today()} required />
+                <div className="grid grid-cols-3 gap-2">
+                  <input className="mx-input" name="ph" placeholder="pH" aria-label="pH" />
+                  <input className="mx-input" name="n" placeholder="N" aria-label="Азот N" />
+                  <input className="mx-input" name="p" placeholder="P" aria-label="Фосфор P" />
+                  <input className="mx-input" name="k" placeholder="K" aria-label="Калий K" />
+                  <input className="col-span-2 mx-input" name="organic" placeholder="Органично" aria-label="Органично вещество" />
+                </div>
+                <FilePick name="pdf" accept="application/pdf" label="Качи PDF" hint="почвен анализ" />
+                <button className="mx-btn mx-btn-primary w-full" type="submit" disabled={busy}>Запиши анализа</button>
+              </form>
+            </details>
+          </>
         ) : null}
 
         {tab === "history" ? (
-        <section>
-          <h3 className="text-sm">Обработки</h3>
-          {treatments.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
-          <ul className="mt-2 space-y-2">
-            {treatments.map((item) => (
-              <li key={item.id} className="rounded border border-black/5 px-3 py-2 text-sm">
-                {editing === item.id ? (
-                  <form className="space-y-2" onSubmit={(event) => void saveTreatment(event, item.id)}>
-                    {treatmentForm(item)}
-                    <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white">Запази</button>
-                  </form>
-                ) : (
-                  <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
-                    <span className="text-sm">{[bgDate(item.treatment_date), item.operation_type, treatmentLine(item), item.notes, item.who || "Без име"].filter(Boolean).join(" · ")}</span>
-                    <button className="shrink-0 rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={() => setEditing(item.id)}>Промени</button>
-                    <button className="shrink-0 rounded border border-red-200 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-        ) : null}
-        {tab === "history" ? (
-        <section>
-          <h3 className="text-sm">Почвен анализ</h3>
-          {soils.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
-          <ul className="mt-2 space-y-2">
-            {soils.map((item) => (
-              <li key={item.id} className="rounded border border-black/5 px-2 py-1 text-sm">
-                <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
-                  <span>{[bgDate(item.sample_date), [item.ph != null ? `pH ${item.ph}` : "", item.nitrogen != null ? `N ${item.nitrogen}` : "", item.phosphorus != null ? `P ${item.phosphorus}` : "", item.potassium != null ? `K ${item.potassium}` : "", item.organic != null ? `орг. ${item.organic}` : ""].filter(Boolean).join(" · ") || "Без числа"].join(" · ")}</span>
-                  {item.pdf_path && docs[item.pdf_path] ? <a className="shrink-0 text-xs underline" href={docs[item.pdf_path]} target="_blank" rel="noreferrer">PDF</a> : null}
-                  <button className="shrink-0 rounded border border-red-200 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void removeSoil(item.id)}>Изтрий</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-        ) : null}
-        {tab === "history" ? (
-        <section>
-          <h3 className="text-sm">Визити</h3>
-          {visits.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
-          <ul className="mt-2 space-y-2">
-            {visits.map((item) => (
-              <li key={item.id} className="rounded border border-black/5 px-3 py-2 text-sm">
-                {editing === item.id ? (
-                  <form className="space-y-2" onSubmit={(event) => void saveVisit(event, item)}>
-                    <input className="w-full rounded border border-black/10 px-2 py-1" name="date" type="date" defaultValue={item.visit_date} required />
-                    <textarea className="w-full rounded border border-black/10 px-2 py-1" name="observation" defaultValue={item.observation ?? ""} rows={2} />
-                    <textarea className="w-full rounded border border-black/10 px-2 py-1" name="recommendation" defaultValue={item.recommendation ?? ""} rows={2} />
-                    <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
-                    <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white">Запази</button>
-                  </form>
-                ) : (
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
-                      <span>{[bgDate(item.visit_date), item.observation, item.recommendation ? `Препоръка: ${item.recommendation}` : "", item.who || "Без име"].filter(Boolean).join(" · ")}</span>
-                      <button className="shrink-0 rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={() => setEditing(item.id)}>Промени</button>
-                      <button className="shrink-0 rounded border border-red-200 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void removeVisit(item.id)}>Изтрий</button>
-                    </div>
-                    {(item.photos ?? []).length > 0 ? (
-                      <div className="flex flex-wrap gap-2">
-                        {(item.photos ?? []).map((path) => photos[path] ? (
-                          <button key={path} className="overflow-hidden rounded" type="button" onClick={() => {
-                            const urls = visits.flatMap((visit) => (visit.photos ?? []).map((itemPath) => photos[itemPath]).filter(Boolean));
-                            setGallery(urls);
-                            setPhotoAt(Math.max(0, urls.indexOf(photos[path])));
-                          }}>
-                            <img className="h-16 w-16 object-cover" src={photos[path]} alt="Снимка от огледа" />
-                          </button>
-                        ) : null)}
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+          <section aria-label="Хронология на операциите">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Хронология · {timeline.length}</h3>
+              <button className="mx-btn mx-btn-quiet" type="button" onClick={() => openComposer("visit")}>
+                <Eye className="h-4 w-4" aria-hidden />
+                Визита
+              </button>
+            </div>
+            {timeline.length === 0 ? <p className="text-sm mx-muted">Още няма записани операции, визити или анализи.</p> : null}
+            <div className="relative">
+              {timeline.length > 1 ? <span aria-hidden className="absolute bottom-4 left-[0.8125rem] top-4 w-px bg-[var(--mx-line)]" /> : null}
+              <ol className="relative space-y-3">
+                {timeline.map((entry) => entry.treatment ? treatmentEntry(entry.treatment) : entry.visit ? visitEntry(entry.visit) : entry.soil ? soilEntry(entry.soil) : null)}
+              </ol>
+            </div>
+          </section>
+
         ) : null}
       </div>
+
       {gallery.length > 0 ? (
         <div
           className="fixed inset-0 z-[800] flex flex-col bg-black/90"
@@ -1080,13 +1256,13 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           }}
         >
           <div className="flex items-center justify-between p-3">
-            <button className="rounded bg-white px-3 py-2 text-sm" type="button" onClick={() => setGallery([])}>Затвори</button>
+            <button className="mx-btn" type="button" onClick={() => setGallery([])}>Затвори</button>
             <span className="text-sm text-white">{photoAt + 1} / {gallery.length}</span>
           </div>
           <img className="mx-auto max-h-[70vh] max-w-full flex-1 object-contain" src={gallery[photoAt]} alt="Снимка от огледа" onClick={(event) => event.stopPropagation()} />
           <div className="flex justify-center gap-3 p-3">
-            <button className="rounded bg-white px-4 py-2 text-sm" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.max(0, index - 1)); }} disabled={photoAt === 0}>Назад</button>
-            <button className="rounded bg-white px-4 py-2 text-sm" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.min(gallery.length - 1, index + 1)); }} disabled={photoAt === gallery.length - 1}>Напред</button>
+            <button className="mx-btn" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.max(0, index - 1)); }} disabled={photoAt === 0}>Назад</button>
+            <button className="mx-btn" type="button" onClick={(event) => { event.stopPropagation(); setPhotoAt((index) => Math.min(gallery.length - 1, index + 1)); }} disabled={photoAt === gallery.length - 1}>Напред</button>
           </div>
         </div>
       ) : null}
