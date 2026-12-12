@@ -276,6 +276,11 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     onSaved?.();
   }
 
+  function storageName(file: File) {
+    const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+    return `${crypto.randomUUID()}${ext && ext.length <= 5 ? `.${ext}` : ""}`;
+  }
+
   function networkDown(message = "") {
     return !online() || /fetch|network|offline/i.test(message);
   }
@@ -313,7 +318,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     if (!supabase || !files || !clientId) return [];
     const paths: string[] = [];
     for (const file of Array.from(files)) {
-      const path = `${clientId}/${fieldId}/${crypto.randomUUID()}-${file.name}`;
+      const path = `${clientId}/${fieldId}/${storageName(file)}`;
       const { error: uploadError } = await supabase.storage.from(bucket).upload(path, file);
       if (uploadError) throw new Error(uploadError.message);
       paths.push(path);
@@ -551,7 +556,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
       }
       const files: OfflineFile[] = [];
       for (const file of Array.from(fileList ?? [])) {
-        const path = `${clientId}/${fieldId}/${crypto.randomUUID()}-${file.name}`;
+        const path = `${clientId}/${fieldId}/${storageName(file)}`;
         await saveBlob(`visit-photos:${path}`, file);
         files.push({ bucket: "visit-photos", blobKey: `visit-photos:${path}`, path });
         setPhotos((current) => ({ ...current, [path]: URL.createObjectURL(file) }));
@@ -628,7 +633,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         return;
       }
       for (const file of Array.from(fileList ?? [])) {
-        const path = `${clientId}/${fieldId}/${crypto.randomUUID()}-${file.name}`;
+        const path = `${clientId}/${fieldId}/${storageName(file)}`;
         await saveBlob(`visit-photos:${path}`, file);
         files.push({ bucket: "visit-photos", blobKey: `visit-photos:${path}`, path });
         setPhotos((current) => ({ ...current, [path]: URL.createObjectURL(file) }));
