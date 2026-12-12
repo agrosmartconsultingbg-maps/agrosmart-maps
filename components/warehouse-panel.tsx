@@ -121,10 +121,12 @@ export function StockPick({
   stock,
   value,
   onChange,
+  compact,
 }: {
   stock: { id: string; name: string; unit: string; quantity: number; kind?: string }[];
   value: string;
   onChange: (id: string) => void;
+  compact?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
@@ -132,7 +134,9 @@ export function StockPick({
   const rows = stock.filter((row) => row.quantity > 0 && (row.id === value || !needle || `${row.name} ${row.kind ?? ""}`.toLowerCase().includes(needle)));
   return (
     <div className="min-w-0 space-y-1">
-      <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси в склада" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+      {compact ? null : (
+        <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси в склада" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+      )}
       <select className="w-full rounded border border-black/10 px-2 py-2 text-sm" name="stock" value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">От склада</option>
         {rows.map((row) => (

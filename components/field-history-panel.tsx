@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { historyKey, keepSigned, urlsFor } from "@/lib/field-cache";
 import { dropQueued, online, queueJob, readCache, saveBlob, saveCache, updateQueued, type OfflineFile } from "@/lib/offline";
@@ -25,31 +25,70 @@ function splitOperation(value?: string) {
   return { group: group.name, item };
 }
 
-function OperationPick({ value }: { value?: string }) {
+function OperationPick({ value, onChange }: { value?: string; onChange?: (operation: string) => void }) {
   const start = splitOperation(value);
   const [group, setGroup] = useState(value ? start.group : "");
   const [item, setItem] = useState(value ? start.item : "");
   const current = MENU.find((entry) => entry.name === group);
+
+  function emit(nextGroup: string, nextItem: string) {
+    onChange?.(nextGroup && nextItem ? `${nextGroup} · ${nextItem}` : "");
+  }
 
   function chooseGroup(next: string) {
     const found = MENU.find((entry) => entry.name === next);
     if (!found) return;
     setGroup(found.name);
     setItem(found.items[0]);
+    emit(found.name, found.items[0]);
+  }
+
+  function chooseItem(next: string) {
+    setItem(next);
+    emit(group, next);
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1">
       <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" value={group} onChange={(event) => chooseGroup(event.target.value)}>
         <option value="">Избери обработка</option>
         {MENU.map((entry, index) => <option key={entry.name} value={entry.name}>{index + 1}. {entry.name}</option>)}
       </select>
       {current ? (
-        <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" value={item} onChange={(event) => setItem(event.target.value)}>
+        <select className="w-full rounded border border-black/10 px-2 py-1 text-sm" value={item} onChange={(event) => chooseItem(event.target.value)}>
           {current.items.map((name) => <option key={name}>{name}</option>)}
         </select>
       ) : null}
       <input type="hidden" name="operation" value={group && item ? `${group} · ${item}` : ""} />
+    </div>
+  );
+}
+
+
+function ColorDot({ color, onChange }: { color: string; onChange: (next: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative shrink-0">
+      <button
+        className="h-7 w-7 rounded-full border border-black/20"
+        style={{ background: color }}
+        type="button"
+        title="Цвят на нивата"
+        onClick={() => setOpen((value) => !value)}
+      />
+      {open ? (
+        <div className="absolute right-0 top-9 z-20 flex gap-1 rounded border border-black/10 bg-white p-1 shadow">
+          {COLORS.map((item) => (
+            <button
+              key={item}
+              className="h-5 w-5 rounded-full border border-black/20"
+              style={{ background: item, outline: color === item ? "2px solid #111" : "none" }}
+              type="button"
+              onClick={() => { onChange(item); setOpen(false); }}
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -180,7 +219,9 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
   const [sowingDate, setSowingDate] = useState("");
   const [localName, setLocalName] = useState("");
   const [color, setColor] = useState("#c4a35a");
-  const [tab, setTab] = useState<"work" | "visit" | "field">("work");
+  const [tab, setTab] = useState<"overview" | "history">("overview");
+  const [formOp, setFormOp] = useState("");
+  const [formKey, setFormKey] = useState(0);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -363,11 +404,9 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
     onSaved?.();
   }
 
-  async function saveCrop(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveParcelMeta() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    setBusy(true);
     const { error: saveError } = await supabase.rpc("set_field_crop", {
       p_field_id: fieldId,
       p_crop: crop,
@@ -376,28 +415,37 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       p_variety: variety,
       p_sowing_date: sowingDate || null,
     });
-    setBusy(false);
     if (saveError) { setError(saveError.message); return; }
-    setDone("Културата е записана.");
+    setDone("Записано.");
     onSaved?.();
   }
 
+  function commitMeta(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    event.currentTarget.blur();
+  }
+
   function treatmentPayload(values: FormData) {
+    const operation = String(values.get("operation") ?? "");
+    const dose = numOrNull(values.get("dose"));
+    const harvest = operation.includes("Жътва");
+    const irrigation = operation.includes("Поливане");
     return {
-      p_season: String(values.get("season") ?? ""),
-      p_operation_type: String(values.get("operation") ?? ""),
+      p_season: season || cropSeason || String(values.get("season") ?? ""),
+      p_operation_type: operation,
       p_product: String(values.get("product") ?? ""),
-      p_norm: String(values.get("norm") ?? ""),
+      p_norm: harvest || irrigation ? "" : String(values.get("norm") ?? values.get("dose") ?? ""),
       p_treatment_date: String(values.get("date") ?? today()),
-      p_notes: String(values.get("notes") ?? ""),
-      p_bbch: String(values.get("bbch") ?? ""),
+      p_notes: "",
+      p_bbch: "",
       p_area_dka: numOrNull(values.get("area")),
-      p_wind: String(values.get("wind") ?? ""),
-      p_temp_c: String(values.get("temp") ?? ""),
-      p_humidity: String(values.get("humidity") ?? ""),
-      p_yield_kg: numOrNull(values.get("yield")),
-      p_phi_days: intOrNull(values.get("phi")),
-      p_water_mm: numOrNull(values.get("water")),
+      p_wind: "",
+      p_temp_c: "",
+      p_humidity: "",
+      p_yield_kg: harvest ? dose : null,
+      p_phi_days: null,
+      p_water_mm: irrigation ? dose : null,
     };
   }
 
@@ -420,26 +468,31 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
         { id: fieldId, area: numOrNull(formData.get("area")) ?? areaDka },
         ...copies.filter((id) => id && id !== fieldId).map((id) => ({ id, area: siblings.find((row) => row.id === id)?.area ?? null })),
       ];
+      const operation = String(formData.get("operation") ?? "");
+      const harvest = operation.includes("Жътва");
+      const irrigation = operation.includes("Поливане");
       const { data: count, error: saveError } = await supabase.rpc("add_treatments_from_stock", {
         p_fields: fields,
         p_stock_item_id: chosen,
         p_dose: dose,
-        p_season: String(formData.get("season") ?? ""),
-        p_operation_type: String(formData.get("operation") ?? ""),
+        p_season: season || cropSeason || String(formData.get("season") ?? ""),
+        p_operation_type: operation,
         p_treatment_date: String(formData.get("date") ?? today()),
-        p_notes: String(formData.get("notes") ?? ""),
-        p_bbch: String(formData.get("bbch") ?? ""),
-        p_wind: String(formData.get("wind") ?? ""),
-        p_temp_c: String(formData.get("temp") ?? ""),
-        p_humidity: String(formData.get("humidity") ?? ""),
-        p_yield_kg: numOrNull(formData.get("yield")),
-        p_phi_days: intOrNull(formData.get("phi")),
-        p_water_mm: numOrNull(formData.get("water")),
+        p_notes: "",
+        p_bbch: "",
+        p_wind: "",
+        p_temp_c: "",
+        p_humidity: "",
+        p_yield_kg: harvest ? dose : null,
+        p_phi_days: null,
+        p_water_mm: irrigation ? dose : null,
       });
       setBusy(false);
       if (saveError) { setError(saveError.message); return; }
       form.reset();
       setStockId("");
+      setFormOp("");
+      setFormKey((key) => key + 1);
       setCopies([]);
       setDone(Number(count) > 1 ? `Записано на ${count} ниви и изписано от склада.` : "Записано и изписано от склада.");
       await load();
@@ -461,6 +514,8 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       }
       form.reset();
       setCopies([]);
+      setFormOp("");
+      setFormKey((key) => key + 1);
       setBusy(false);
       setDone(`Записано на ${targets.length} ниви.`);
       await load();
@@ -491,6 +546,8 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       queueJob({ fn: "add_treatment", args: payload, localId: item.id });
       remember("treatments", item);
       form.reset();
+      setFormOp("");
+      setFormKey((key) => key + 1);
       setBusy(false);
       setDone("Записано на телефона. Ще тръгне щом има мрежа.");
       return;
@@ -502,11 +559,15 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
       queueJob({ fn: "add_treatment", args: payload, localId: item.id });
       remember("treatments", item);
       form.reset();
+      setFormOp("");
+      setFormKey((key) => key + 1);
       setDone("Записано на телефона. Ще тръгне щом има мрежа.");
       return;
     }
     if (saveError) { setError(saveError.message); return; }
     form.reset();
+    setFormOp("");
+    setFormKey((key) => key + 1);
     setDone("Записано.");
     await load();
     onSaved?.();
@@ -772,49 +833,33 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
   }
 
   function treatmentForm(item?: Treatment) {
-    const more = Boolean(item?.bbch || item?.wind || item?.temp_c || item?.humidity || item?.yield_kg || item?.phi_days || item?.water_mm);
+    const operation = item?.operation_type || formOp;
+    const harvest = operation.includes("Жътва");
+    const irrigation = operation.includes("Поливане");
+    const doseDefault = harvest ? item?.yield_kg : irrigation ? item?.water_mm : item?.norm;
+    const doseHint = harvest ? "Добив кг/дка" : irrigation ? "Поливане мм" : (stock.find((row) => row.id === stockId) ? `Доза ${stock.find((row) => row.id === stockId)?.unit}/дка` : "Доза на дка");
     return (
       <>
-        <OperationPick value={item?.operation_type} />
+        <OperationPick value={item?.operation_type} onChange={item ? undefined : setFormOp} />
         <div className="grid grid-cols-2 gap-2">
           <label className="flex min-w-0 flex-col gap-1 text-xs text-black/60">
             Обработени дка
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base text-black" name="area" type="number" min="0" step="0.01" placeholder="дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base text-black" name="area" type="number" min="0" step="0.01" placeholder="дка" defaultValue={item?.area_dka ?? areaDka ?? ""} />
           </label>
           <label className="flex min-w-0 flex-col gap-1 text-xs text-black/60">
             Дата
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base text-black" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base text-black" name="date" type="date" defaultValue={item?.treatment_date ?? today()} required />
           </label>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {item ? (
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item.product ?? ""} />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="product" placeholder="Препарат/Тор/Семе" defaultValue={item.product ?? ""} />
           ) : (
-            <StockPick stock={stock} value={stockId} onChange={setStockId} />
+            <StockPick stock={stock} value={stockId} onChange={setStockId} compact />
           )}
-          {item ? (
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="norm" placeholder="Доза" defaultValue={item.norm ?? ""} />
-          ) : (
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="dose" type="number" min="0" step="0.001" placeholder={stock.find((row) => row.id === stockId) ? `Доза ${stock.find((row) => row.id === stockId)?.unit}/дка` : "Доза на дка"} />
-          )}
+          <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name={item && !harvest && !irrigation ? "norm" : "dose"} type="number" min="0" step="0.001" placeholder={doseHint} defaultValue={doseDefault ?? ""} />
         </div>
         {!item && stock.length === 0 ? <p className="text-xs text-black/50">Складът е празен. Първо заприходи покупката от меню Склад.</p> : null}
-        <input className="w-full rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="notes" placeholder="Бележка" defaultValue={item?.notes ?? ""} />
-        <details className="rounded border border-black/10 px-2" {...(more ? { open: true } : {})}>
-          <summary className="cursor-pointer py-2 text-sm">Още — фаза, време, добив</summary>
-          <div className="grid grid-cols-2 gap-2 pb-2">
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="bbch" placeholder="Фаза BBCH" defaultValue={item?.bbch ?? ""} />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="season" placeholder="Сезон" defaultValue={item?.season ?? cropSeason} />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="yield" placeholder="Добив кг/дка" defaultValue={item?.yield_kg ?? ""} />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="phi" placeholder="Карантина дни" defaultValue={item?.phi_days ?? ""} />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="water" placeholder="Поливане мм" defaultValue={item?.water_mm ?? ""} />
-          </div>
-          <div className="grid grid-cols-3 gap-2 pb-2">
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="wind" placeholder="Вятър" defaultValue={item?.wind ?? ""} />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="temp" placeholder="°C" defaultValue={item?.temp_c ?? ""} />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="humidity" placeholder="Влажност %" defaultValue={item?.humidity ?? ""} />
-          </div>
-        </details>
         {!item && siblings.some((row) => row.id !== fieldId) ? (
           <details className="rounded border border-black/10 px-2">
             <summary className="cursor-pointer py-2 text-sm">Същото на други ниви{copies.length > 0 ? ` · ${copies.length}` : ""}</summary>
@@ -846,17 +891,19 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
   }
 
   function treatmentLine(item: Treatment) {
-    const weather = [item.wind ? `вятър ${item.wind}` : "", item.temp_c ? `${item.temp_c} °C` : "", item.humidity ? `${item.humidity}%` : ""].filter(Boolean).join(" · ");
-    const harvest = item.phi_days ? `жътва след ${bgDate(addDays(item.treatment_date, item.phi_days))}` : "";
+    const harvest = item.operation_type.includes("Жътва");
+    const irrigation = item.operation_type.includes("Поливане");
+    const dose = harvest
+      ? (item.yield_kg != null ? `${item.yield_kg} кг/дка` : "")
+      : irrigation
+        ? (item.water_mm != null ? `${item.water_mm} мм` : "")
+        : (item.norm ?? "");
     return [
       item.product,
-      item.norm,
-      item.bbch ? `BBCH ${item.bbch}` : "",
+      dose,
       item.area_dka ? `${item.area_dka} дка` : "",
-      item.water_mm ? `${item.water_mm} мм` : "",
-      item.yield_kg ? `${item.yield_kg} кг/дка` : "",
-      harvest,
-      weather,
+      !harvest && item.yield_kg != null ? `${item.yield_kg} кг/дка` : "",
+      !irrigation && item.water_mm != null ? `${item.water_mm} мм` : "",
     ].filter(Boolean).join(" · ") || "Без препарат";
   }
 
@@ -869,33 +916,36 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
   return (
     <aside className="flex h-auto flex-col overflow-hidden bg-white lg:h-full lg:max-h-full lg:rounded-lg lg:border lg:border-black/10">
-      <div className="hidden items-start justify-between gap-3 border-b border-black/10 px-4 py-3 lg:flex">
+      <div className="flex items-start justify-between gap-2 border-b border-black/10 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg">{localName || name}</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="truncate text-base">{localName || name}</h2>
+            <span className="shrink-0 text-xs text-black/50">{areaDka != null ? `${areaDka} дка` : ""}</span>
+          </div>
           {localName ? <p className="text-xs text-black/40">от файла: {name}</p> : null}
-          <p className="text-sm text-black/60">{areaDka != null ? `${areaDka} дка` : "Без площ"}</p>
+          <div className="mt-1 flex items-center gap-1">
+            <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} onBlur={() => void saveParcelMeta()} onKeyDown={commitMeta} />
+            <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm placeholder:text-xs" placeholder="Предшественик" list="crops" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} onBlur={() => void saveParcelMeta()} onKeyDown={commitMeta} />
+            <ColorDot color={color} onChange={(next) => void saveColor(next)} />
+          </div>
+          <datalist id="crops">{CROPS.map((item) => <option key={item} value={item} />)}</datalist>
           {harvestAfter ? (
-            <p className={harvestBlocked ? "text-sm text-red-700" : "text-sm text-[#234237]"}>
+            <p className={`mt-1 text-xs ${harvestBlocked ? "text-red-700" : "text-[#234237]"}`}>
               {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
             </p>
           ) : null}
         </div>
-        <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={onClose}>Затвори</button>
+        <button className="rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={onClose}>Затвори</button>
       </div>
-      <div className="grid grid-cols-3 border-b border-black/10 text-sm">
-        {([["work", "Обработка"], ["visit", "Визита"], ["field", "Нива"]] as const).map(([id, label]) => (
-          <button key={id} className={`py-3 ${tab === id ? "bg-[#234237] text-white" : ""}`} type="button" onClick={() => setTab(id)}>{label}</button>
+      <div className="flex gap-1 border-b border-black/10 px-3 py-1">
+        {([["overview", "Преглед"], ["history", "История"]] as const).map(([id, label]) => (
+          <button key={id} className={`rounded-full px-4 py-1 text-xs ${tab === id ? "bg-[#234237] text-white" : "bg-black/5 text-black/70"}`} type="button" onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
-      <div className="flex-1 space-y-4 overflow-auto p-4">
+      <div className="flex-1 space-y-2 overflow-auto p-3">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
-        {harvestAfter ? (
-          <p className={`lg:hidden ${harvestBlocked ? "text-sm text-red-700" : "text-sm text-[#234237]"}`}>
-            {harvestBlocked ? `Жътва след ${bgDate(harvestAfter)}` : `Карантината е минала (${bgDate(harvestAfter)})`}
-          </p>
-        ) : null}
-        {tab === "work" ? (
+        {tab === "overview" ? (
         <>
         <details className="rounded border border-black/10 px-2">
           <summary className="cursor-pointer py-2 text-sm">Добави към план</summary>
@@ -911,36 +961,36 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           </label>
           {plans.length === 0 ? <p className="pb-2 text-xs text-black/50">Няма план за тази година. Създай го от меню Планове.</p> : null}
         </details>
-        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addTreatment}>
+        <form key={formKey} className="space-y-2 rounded border border-black/10 p-2" onSubmit={addTreatment}>
           <h3 className="text-sm">Нова обработка</h3>
           {treatmentForm()}
-          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
+          <button className="rounded bg-[#234237] px-3 py-1.5 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
+        </form>
+        <form className="space-y-2 rounded border border-black/10 p-2" onSubmit={addVisit}>
+          <h3 className="text-sm">Нова визита</h3>
+          <input className="w-full rounded border border-black/10 px-2 py-1.5 text-base" name="date" type="date" defaultValue={today()} required />
+          <textarea className="w-full rounded border border-black/10 px-2 py-1.5 text-base" name="observation" placeholder="Наблюдение" rows={2} />
+          <textarea className="w-full rounded border border-black/10 px-2 py-1.5 text-base" name="recommendation" placeholder="Препоръка" rows={2} />
+          <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
+          <button className="rounded bg-[#234237] px-3 py-1.5 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
+        </form>
+        <form className="space-y-2 rounded border border-black/10 p-2" onSubmit={addSoil}>
+          <h3 className="text-sm">Нов почвен анализ</h3>
+          <input className="w-full rounded border border-black/10 px-2 py-1.5 text-base" name="date" type="date" defaultValue={today()} required />
+          <div className="grid grid-cols-3 gap-2">
+            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="ph" placeholder="pH" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="n" placeholder="N" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="p" placeholder="P" />
+            <input className="min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="k" placeholder="K" />
+            <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-1.5 text-base placeholder:text-sm" name="organic" placeholder="Органично" />
+          </div>
+          <FilePick name="pdf" accept="application/pdf" label="Качи PDF" hint="почвен анализ" />
+          <button className="rounded bg-[#234237] px-3 py-1.5 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
         </form>
         </>
         ) : null}
-        {tab === "field" ? (
-        <>
-        <form className="flex gap-2" onSubmit={saveLocalName}>
-          <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-base" placeholder="Твое име" value={localName} onChange={(event) => setLocalName(event.target.value)} />
-          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Запиши</button>
-        </form>
-        <div className="flex flex-nowrap items-center gap-1">
-          {COLORS.map((item) => (
-            <button key={item} className="aspect-square min-w-0 flex-1 rounded border border-black/20" style={{ background: item, outline: color === item ? "2px solid #111" : "none" }} type="button" onClick={() => void saveColor(item)} />
-          ))}
-          <input className="h-8 w-8 shrink-0" type="color" value={color} onChange={(event) => void saveColor(event.target.value)} />
-        </div>
-        <form className="grid grid-cols-2 gap-2" onSubmit={saveCrop}>
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Култура" list="crops" value={crop} onChange={(e) => setCrop(e.target.value)} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Сезон" value={cropSeason} onChange={(e) => setCropSeason(e.target.value)} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} />
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" type="date" value={sowingDate} onChange={(e) => setSowingDate(e.target.value)} />
-          <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Предшественик" list="crops" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} />
-          <datalist id="crops">{CROPS.map((name) => <option key={name} value={name} />)}</datalist>
-          <button className="col-span-2 rounded bg-[#234237] px-3 py-1 text-sm text-white" disabled={busy}>Запиши културата</button>
-        </form>
-        </>) : null}
-        {tab === "work" ? (
+
+        {tab === "history" ? (
         <section>
           <h3 className="text-sm">Обработки</h3>
           {treatments.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
@@ -969,8 +1019,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           </ul>
         </section>
         ) : null}
-        {tab === "field" ? (
-        <>
+        {tab === "history" ? (
         <section>
           <h3 className="text-sm">Почвен анализ</h3>
           {soils.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
@@ -987,31 +1036,8 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
             ))}
           </ul>
         </section>
-        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addSoil}>
-          <h3 className="text-sm">Нов почвен анализ</h3>
-          <input className="w-full rounded border border-black/10 px-2 py-2 text-base" name="date" type="date" defaultValue={today()} required />
-          <div className="grid grid-cols-3 gap-2">
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="ph" placeholder="pH" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="n" placeholder="N" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="p" placeholder="P" />
-            <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="k" placeholder="K" />
-            <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" name="organic" placeholder="Органично" />
-          </div>
-          <FilePick name="pdf" accept="application/pdf" label="Качи PDF" hint="почвен анализ" />
-          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
-        </form>
-        </>
         ) : null}
-        {tab === "visit" ? (
-        <>
-        <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addVisit}>
-          <h3 className="text-sm">Нова визита</h3>
-          <input className="w-full rounded border border-black/10 px-2 py-2 text-base" name="date" type="date" defaultValue={today()} required />
-          <textarea className="w-full rounded border border-black/10 px-2 py-2 text-base" name="observation" placeholder="Наблюдение" rows={2} />
-          <textarea className="w-full rounded border border-black/10 px-2 py-2 text-base" name="recommendation" placeholder="Препоръка" rows={2} />
-          <FilePick name="photos" accept="image/*" multiple label="Качи снимки" hint="снимки от огледа" />
-          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
-        </form>
+        {tab === "history" ? (
         <section>
           <h3 className="text-sm">Визити</h3>
           {visits.length === 0 ? <p className="mt-1 text-sm text-black/50">Няма.</p> : null}
@@ -1055,7 +1081,6 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
             ))}
           </ul>
         </section>
-        </>
         ) : null}
       </div>
       {gallery.length > 0 ? (
