@@ -1,10 +1,31 @@
+export type PlanBlock = {
+  field_id: string;
+  area_dka: number | string;
+  done_dka: number | string;
+};
+
 export type PlanProgress = {
   id: string;
   operation_type: string;
   product: string | null;
   planned_dka: number | string;
   done_dka: number | string;
+  blocks?: PlanBlock[] | null;
 };
+
+export function planTitle(plan: PlanProgress) {
+  const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
+  return plan.product ? `${kind} · ${plan.product}` : kind;
+}
+
+export function fieldProgress(block: { area_dka: number | string; done_dka: number | string }) {
+  const planned = Math.round((Number(block.area_dka) || 0) * 100) / 100;
+  const done = Math.round(Math.min(planned, Math.max(0, Number(block.done_dka) || 0)) * 100) / 100;
+  const remain = Math.round(Math.max(0, planned - done) * 100) / 100;
+  const donePct = planned ? Math.round((done / planned) * 100) : 0;
+  const remainPct = planned ? Math.max(0, 100 - donePct) : 0;
+  return { done, remain, donePct, remainPct };
+}
 
 function planParts(plan: PlanProgress) {
   const planned = Math.round((Number(plan.planned_dka) || 0) * 100) / 100;
@@ -13,12 +34,10 @@ function planParts(plan: PlanProgress) {
   const remain = Math.round(Math.max(0, planned - done) * 100) / 100;
   const donePct = planned ? Math.round((done / planned) * 100) : 0;
   const remainPct = planned ? Math.max(0, 100 - donePct) : 0;
-  const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
-  const title = plan.product ? `${kind} · ${plan.product}` : kind;
-  return { title, done, remain, donePct, remainPct };
+  return { title: planTitle(plan), done, remain, donePct, remainPct };
 }
 
-export function PlanBar({ plans, scroll }: { plans: PlanProgress[]; scroll?: boolean }) {
+export function PlanBar({ plans, scroll, planId, onPlan }: { plans: PlanProgress[]; scroll?: boolean; planId?: string; onPlan?: (id: string) => void }) {
   if (plans.length === 0) return null;
   return (
     <div className={scroll
@@ -26,14 +45,15 @@ export function PlanBar({ plans, scroll }: { plans: PlanProgress[]; scroll?: boo
       : "flex flex-wrap gap-x-4 gap-y-1 border-b border-black/10 px-4 py-2 text-xs text-black/70 sm:px-6"}>
       {plans.map((plan) => {
         const parts = planParts(plan);
+        const on = planId === plan.id;
         return (
-          <span key={plan.id} className="font-medium text-black/70">
+          <button key={plan.id} className={on ? "font-medium text-black underline" : "font-medium text-black/70 hover:text-black"} type="button" onClick={() => onPlan?.(on ? "" : plan.id)}>
             {parts.title}
             {" · "}
             <span className="text-green-700">{parts.done} дка · {parts.donePct}%</span>
             {" · "}
             <span className="text-red-700">остават {parts.remain} дка · {parts.remainPct}%</span>
-          </span>
+          </button>
         );
       })}
     </div>

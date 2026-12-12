@@ -6,14 +6,14 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
 import { FieldFilters } from "@/components/field-filters";
-import { FieldList } from "@/components/field-list";
+import { FieldList, fieldsTitle } from "@/components/field-list";
 import { WarehousePanel } from "@/components/warehouse-panel";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ZipUpload } from "@/components/zip-upload";
 import { downloadReport, downloadYearReport } from "@/lib/report";
 import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
-import { PlanBar, type PlanProgress } from "@/components/plan-bar";
+import { PlanBar, fieldProgress, planTitle, type PlanProgress } from "@/components/plan-bar";
 import { PlanPanel, planBlockOptions } from "@/components/plan-panel";
 import { MobileSheet } from "@/components/mobile-sheet";
 import { readCache, saveCache, online } from "@/lib/offline";
@@ -78,13 +78,29 @@ export default function AdminPage() {
   const [warehouse, setWarehouse] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
   const [plans, setPlans] = useState<PlanProgress[]>([]);
+  const [planId, setPlanId] = useState("");
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
 
   const selected = clients.find((client) => client.id === selectedId);
   const people = accounts.filter((account) => account.client_id === selectedId);
   const farmActivity = activity.filter((item) => !selectedId || item.client_id === selectedId);
   const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
+  const activePlan = plans.find((plan) => plan.id === planId);
+  const planName = activePlan ? planTitle(activePlan) : "";
+  const planIds = new Set((activePlan?.blocks ?? []).map((block) => String(block.field_id)));
+  const listed = activePlan
+    ? { type: "FeatureCollection" as const, features: filtered.features.filter((feature) => planIds.has(String(feature.properties?.field_id ?? feature.id ?? ""))) }
+    : filtered;
+  const planSteps = Object.fromEntries((activePlan?.blocks ?? []).map((block) => [String(block.field_id), fieldProgress(block)]));
   const matches = filtered.features.slice(0, 30);
+  function pickCrop(value: string) {
+    setCrop(value);
+    if (value) setPlanId("");
+  }
+  function pickPlan(id: string) {
+    setPlanId(id);
+    if (id) setCrop("");
+  }
   const groups = farmActivity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
     acc[key] = acc[key] ?? [];
@@ -212,7 +228,7 @@ export default function AdminPage() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !farmId) return;
     const { data } = await supabase.rpc("list_plans", { p_client_id: farmId, p_season: season || null });
-    setPlans((data ?? []) as PlanProgress[]);
+    setPlans(((data ?? []) as PlanProgress[]).map((plan) => ({ ...plan, blocks: Array.isArray(plan.blocks) ? plan.blocks : [] })));
   }
 
   useEffect(() => {
@@ -418,8 +434,8 @@ export default function AdminPage() {
         </div>
         {showCrops || plans.length > 0 ? (
           <div className="bg-[#f4f0e8] text-[#1c1916]">
-            {showCrops ? <CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} /> : null}
-            <PlanBar scroll plans={plans} />
+            {showCrops ? <CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={pickCrop} /> : null}
+            <PlanBar scroll plans={plans} planId={planId} onPlan={pickPlan} />
           </div>
         ) : null}
       </header>
@@ -475,18 +491,20 @@ export default function AdminPage() {
             </div>
             {menuTab === "fields" ? (
             <div className="space-y-3 p-3">
-              <select className="w-full rounded border border-black/10 px-3 py-2 text-base" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
+              <select className="w-full rounded border border-black/10 px-3 py-2 text-base" value={selectedId} onChange={(e) => { setPlanId(""); setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
                 {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
               </select>
-              <FieldFilters hideActions query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={setCrop} onYear={(value) => { setYear(value); void loadFields(selectedId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
+              <FieldFilters hideActions query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={pickCrop} onYear={(value) => { setPlanId(""); setYear(value); void loadFields(selectedId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
               <ul className="divide-y divide-black/10">
-                {(filtered.features ?? []).map((feature) => {
+                {listed.features.map((feature) => {
                   const id = String(feature.properties?.field_id ?? feature.id ?? "");
+                  const step = planSteps[id];
                   return (
                     <li key={id}>
                       <button className="flex w-full items-center justify-between py-3 text-left" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setMenu(false); }}>
                         <span>
                           <span className="block font-medium">{String(feature.properties?.local_name || feature.properties?.block_name)}</span>
+                          {step ? <span className="block text-xs"><span className="text-green-700">{step.done} дка · {step.donePct}%</span>{" · "}<span className="text-red-700">остават {step.remain} дка · {step.remainPct}%</span></span> : null}
                           <span className="text-xs text-black/50">{String(feature.properties?.block_name)}</span>
                         </span>
                         <span className="text-sm">{String(feature.properties?.area_dka ?? "")} дка</span>
@@ -549,15 +567,15 @@ export default function AdminPage() {
       <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
         <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
         <div className="flex items-center gap-3">
-          <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
+          <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={selectedId} onChange={(e) => { setPlanId(""); setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
             {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
           </select>
           <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
         </div>
       </header>
       <div className="hidden lg:block">
-        <CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={setCrop} />
-        <PlanBar plans={plans} />
+        <CropBar data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={pickCrop} />
+        <PlanBar plans={plans} planId={planId} onPlan={pickPlan} />
       </div>
       <section className="hidden space-y-4 p-4 sm:p-6 lg:block">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
@@ -570,8 +588,8 @@ export default function AdminPage() {
               crops={uniqueValues(fields?.geojson ?? null, "crop")}
               years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()}
               onQuery={setQuery}
-              onCrop={setCrop}
-              onYear={(value) => { setYear(value); void loadFields(selectedId, value); }}
+              onCrop={pickCrop}
+              onYear={(value) => { setPlanId(""); setYear(value); void loadFields(selectedId, value); }}
               onNewYear={() => void createYear()}
               onDeleteYear={() => void deleteYear()}
               onExportYear={() => void openYear()}
@@ -579,7 +597,7 @@ export default function AdminPage() {
           </div>
           <div className="grid h-[calc(100dvh-11rem)] min-h-[32rem] gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_22rem]">
             <div className="min-h-0 max-h-80 overflow-hidden xl:max-h-none">
-              <FieldList data={filtered} crop={crop} selectedId={selectedBlock?.id} onSelect={setSelectedBlock} />
+              <FieldList data={listed} crop={crop} plan={planName} progress={planSteps} selectedId={selectedBlock?.id} onSelect={setSelectedBlock} />
             </div>
             <div className="min-h-0">
               {!mobile ? <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} /> : <div className="h-full" />}

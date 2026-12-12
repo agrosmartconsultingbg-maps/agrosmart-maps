@@ -143,13 +143,16 @@ begin
 end;
 $$;
 
-create or replace function public.list_plans(p_client_id uuid, p_season text)
+drop function if exists public.list_plans(uuid, text);
+
+create function public.list_plans(p_client_id uuid, p_season text)
 returns table (
   id uuid,
   operation_type text,
   product text,
   planned_dka numeric,
-  done_dka numeric
+  done_dka numeric,
+  blocks jsonb
 )
 language sql
 stable
@@ -160,10 +163,21 @@ as $$
          p.operation_type,
          p.product,
          round(coalesce(sum(blocks.area), 0), 2) as planned_dka,
-         round(coalesce(sum(least(blocks.area, blocks.used)), 0), 2) as done_dka
+         round(coalesce(sum(least(blocks.area, blocks.used)), 0), 2) as done_dka,
+         coalesce(
+           jsonb_agg(
+             jsonb_build_object(
+               'field_id', blocks.field_id,
+               'area_dka', round(blocks.area, 2),
+               'done_dka', round(least(blocks.area, blocks.used), 2)
+             )
+           ) filter (where blocks.field_id is not null),
+           '[]'::jsonb
+         ) as blocks
   from public.plans p
   left join lateral (
-    select coalesce(f.area_dka, 0) as area,
+    select f.id as field_id,
+           coalesce(f.area_dka, 0) as area,
            coalesce((
              select sum(coalesce(t.area_dka, f.area_dka, 0))
              from public.treatments t
