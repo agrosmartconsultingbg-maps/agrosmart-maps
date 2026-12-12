@@ -82,7 +82,7 @@ function StockBox({
       </ul>
       <div className={`${rows.length === 0 ? "hidden" : "hidden lg:block"} overflow-x-auto`}>
         <table className="w-full min-w-[860px] text-left text-sm">
-          <thead className="text-xs text-black/50">
+          <thead className="sticky top-0 z-10 bg-[#f4f0e8] text-xs text-black/50">
             <tr>
               <th className="px-3 py-2 font-medium">Име</th>
               <th className="px-3 py-2 font-medium">Количество</th>

@@ -645,7 +645,7 @@ export default function AdminPage() {
               )}
             </div>
           </div>
-        <div className="grid gap-4 border-t border-black/10 pt-4 lg:grid-cols-3">
+        <div className="hidden gap-4 border-t border-black/10 pt-4 lg:grid lg:grid-cols-3">
 <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={createClient}>
             <h2 className="text-sm">Ново стопанство</h2>
             <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Име" value={clientName} onChange={(e) => setClientName(e.target.value)} required />

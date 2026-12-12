@@ -49,7 +49,7 @@ export function PlanBar({ plans, scroll, planId, onPlan }: { plans: PlanProgress
         const parts = planParts(plan);
         const on = planId === plan.id;
         return (
-          <button key={plan.id} className={`shrink-0 rounded px-2 py-1 text-left text-xs leading-tight ${on ? "bg-black/10 font-medium text-black" : "font-medium text-black/70"}`} type="button" onClick={() => onPlan?.(on ? "" : plan.id)}>
+          <button key={plan.id} className={`shrink-0 rounded px-2 py-1 text-left text-xs leading-tight ${on ? "border-2 border-[#234237] bg-[#234237]/10 font-semibold text-black" : "border border-transparent font-medium text-black/70 hover:bg-black/5"}`} type="button" onClick={() => onPlan?.(on ? "" : plan.id)}>
             <span className="block">{parts.title}</span>
             <span className="text-green-700">{parts.done} дка · {parts.donePct}%</span>
             {" · "}
