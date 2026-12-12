@@ -58,10 +58,7 @@ begin
   if v_operation is null then
     raise exception 'Избери обработка.';
   end if;
-  if p_field_ids is null or cardinality(p_field_ids) = 0 then
-    raise exception 'Добави поне един блок.';
-  end if;
-  if exists (
+  if p_field_ids is not null and cardinality(p_field_ids) > 0 and exists (
     select 1 from unnest(p_field_ids) as fid
     where not exists (
       select 1 from public.fields f where f.id = fid and f.client_id = p_client_id
@@ -82,13 +79,15 @@ begin
   values (p_client_id, coalesce(btrim(p_season), ''), v_operation, p_stock_item_id, v_product, auth.uid())
   returning id into v_id;
 
-  insert into public.plan_blocks (plan_id, field_id)
-  select v_id, fid
-  from (select distinct unnest(p_field_ids) as fid) blocks;
+  if p_field_ids is not null and cardinality(p_field_ids) > 0 then
+    insert into public.plan_blocks (plan_id, field_id)
+    select v_id, fid
+    from (select distinct unnest(p_field_ids) as fid) blocks;
 
-  get diagnostics v_count = row_count;
-  if v_count = 0 then
-    raise exception 'Не влезе нито един блок.';
+    get diagnostics v_count = row_count;
+    if v_count = 0 then
+      raise exception 'Не влезе нито един блок.';
+    end if;
   end if;
   return v_id;
 end;
@@ -114,6 +113,36 @@ begin
 end;
 $$;
 
+create or replace function public.add_plan_block(p_plan_id uuid, p_field_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_client uuid;
+  v_count int;
+begin
+  select client_id into v_client from public.plans where id = p_plan_id;
+  if v_client is null then
+    raise exception 'Няма такъв план.';
+  end if;
+  if auth.uid() is null or not public.can_stock(v_client) then
+    raise exception 'Нямаш достъп.';
+  end if;
+  if not exists (
+    select 1 from public.fields f where f.id = p_field_id and f.client_id = v_client
+  ) then
+    raise exception 'Нивата не е от това стопанство.';
+  end if;
+  insert into public.plan_blocks (plan_id, field_id)
+  values (p_plan_id, p_field_id)
+  on conflict do nothing;
+  get diagnostics v_count = row_count;
+  return v_count > 0;
+end;
+$$;
+
 create or replace function public.list_plans(p_client_id uuid, p_season text)
 returns table (
   id uuid,
@@ -133,7 +162,7 @@ as $$
          round(coalesce(sum(blocks.area), 0), 2) as planned_dka,
          round(coalesce(sum(least(blocks.area, blocks.used)), 0), 2) as done_dka
   from public.plans p
-  join lateral (
+  left join lateral (
     select coalesce(f.area_dka, 0) as area,
            coalesce((
              select sum(coalesce(t.area_dka, f.area_dka, 0))
@@ -160,7 +189,9 @@ $$;
 
 revoke all on function public.create_plan(uuid, text, text, uuid, uuid[]) from public;
 revoke all on function public.delete_plan(uuid) from public;
+revoke all on function public.add_plan_block(uuid, uuid) from public;
 revoke all on function public.list_plans(uuid, text) from public;
 grant execute on function public.create_plan(uuid, text, text, uuid, uuid[]) to authenticated;
 grant execute on function public.delete_plan(uuid) to authenticated;
+grant execute on function public.add_plan_block(uuid, uuid) to authenticated;
 grant execute on function public.list_plans(uuid, text) to authenticated;

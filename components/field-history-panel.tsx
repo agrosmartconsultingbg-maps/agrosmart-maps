@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { historyKey, keepSigned, urlsFor } from "@/lib/field-cache";
 import { dropQueued, online, queueJob, readCache, saveBlob, saveCache, updateQueued, type OfflineFile } from "@/lib/offline";
+import type { PlanProgress } from "@/components/plan-bar";
 
 const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
 
@@ -157,6 +158,8 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
   type StockItem = { id: string; name: string; kind: string; unit: string; quantity: number };
   const [stock, setStock] = useState<StockItem[]>([]);
   const [stockId, setStockId] = useState("");
+  const [plans, setPlans] = useState<PlanProgress[]>([]);
+  const [planPick, setPlanPick] = useState("");
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [soils, setSoils] = useState<Soil[]>([]);
@@ -250,6 +253,28 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
     window.addEventListener("agrosmart-synced", refresh);
     return () => window.removeEventListener("agrosmart-synced", refresh);
   }, [fieldId, season]);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !clientId) return;
+    void supabase.rpc("list_plans", { p_client_id: clientId, p_season: season || null }).then(({ data }) => {
+      setPlans((data ?? []) as PlanProgress[]);
+    });
+  }, [clientId, season]);
+
+  async function addFieldToPlan(planId: string) {
+    if (!planId) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setPlanPick("");
+    const { data, error: saveError } = await supabase.rpc("add_plan_block", { p_plan_id: planId, p_field_id: fieldId });
+    if (saveError) { setError(saveError.message); return; }
+    setError("");
+    setDone(data ? "Нивата е добавена в плана." : "Нивата вече е в този план.");
+    const { data: fresh } = await supabase.rpc("list_plans", { p_client_id: clientId, p_season: season || null });
+    if (fresh) setPlans(fresh as PlanProgress[]);
+    onSaved?.();
+  }
 
   function networkDown(message = "") {
     return !online() || /fetch|network|offline/i.test(message);
@@ -806,11 +831,25 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
         {tab === "work" ? (
+        <>
+        <label className="flex flex-col gap-1 text-xs text-black/60">
+          Добави към план
+          <select className="rounded border border-black/10 px-2 py-2 text-base text-black" value={planPick} onChange={(event) => void addFieldToPlan(event.target.value)}>
+            <option value="">Избери план</option>
+            {plans.map((plan) => {
+              const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
+              const title = plan.product ? `${kind} · ${plan.product}` : plan.operation_type;
+              return <option key={plan.id} value={plan.id}>{title} · {plan.planned_dka} дка</option>;
+            })}
+          </select>
+        </label>
+        {plans.length === 0 ? <p className="text-xs text-black/50">Няма план за тази година. Създай го от меню Планове.</p> : null}
         <form className="space-y-2 rounded border border-black/10 p-3" onSubmit={addTreatment}>
           <h3 className="text-sm">Нова обработка</h3>
           {treatmentForm()}
           <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" type="submit" disabled={busy}>Запиши</button>
         </form>
+        </>
         ) : null}
         {tab === "field" ? (
         <>

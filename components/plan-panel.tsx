@@ -85,7 +85,6 @@ export function PlanPanel({
     if (!supabase) return;
     const operation = group && item ? `${group} · ${item}` : "";
     if (!operation) { setError("Избери обработка."); return; }
-    if (chosen.length === 0) { setError("Добави поне един блок."); return; }
     setBusy(true);
     setError("");
     setDone("");
