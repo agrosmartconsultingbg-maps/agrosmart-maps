@@ -66,6 +66,9 @@ function fieldLine(item: ReportRow) {
 function recordLine(item: ReportRow) {
   const kind = KIND[item.kind ?? ""] ?? item.kind;
   return [
+    item.local_name || item.block,
+    item.area_dka != null ? `${item.area_dka} дка` : "",
+    item.crop,
     bgDate(item.event_date),
     kind,
     item.kind === "treatment" ? item.detail : "",
@@ -105,9 +108,8 @@ export function FarmDiary({ rows, onClose, onDownload }: { rows: ReportRow[]; on
       {rows.length === 0 ? <p className="p-4 text-sm">Няма записи за четене. Отвори стопанството веднъж с интернет.</p> : null}
       {[...groups.entries()].map(([block, items]) => (
         <section key={block} className="border-b border-black/10 px-4 py-3">
-          <h3 className="text-base">{block}</h3>
+          <h3 className="text-base">{[block, items[0]?.area_dka != null ? `${items[0].area_dka} дка` : "", items[0]?.crop].filter(Boolean).join(" · ")}</h3>
           {block !== items[0]?.block && items[0]?.block ? <p className="text-xs text-black/40">от файла: {items[0].block}</p> : null}
-          <p className="text-xs text-black/50">{fieldLine(items[0])}</p>
           <ul className="mt-2 space-y-1">
             {[...items].sort((left, right) => String(right.event_date ?? "").localeCompare(String(left.event_date ?? ""))).map((item, index) => (
               <li key={`${block}-${index}`} className="rounded bg-white px-3 py-2 text-sm whitespace-nowrap">{recordLine(item)}</li>
