@@ -20,6 +20,7 @@ import { readCache, saveCache, online } from "@/lib/offline";
 import { warmHistories } from "@/lib/field-cache";
 import { FarmDiary, type ReportRow } from "@/components/farm-diary";
 import { ThemeSwitch } from "@/components/map-theme-switch";
+import { PasswordResetForm } from "@/components/password-reset-form";
 import { useMapTheme } from "@/lib/map-theme";
 import type { FieldCollection } from "@/types/fields";
 
@@ -657,12 +658,12 @@ export default function AdminPage() {
             <input className="mx-input" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
             <button className="mx-btn mx-btn-primary" disabled={busy}>Създай</button>
           </form>
-          <div className="flex flex-wrap gap-3 text-sm">
-            <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
-            <button className="underline" type="button" onClick={() => setPlansOpen(true)}>Планове</button>
-            <button className="underline" type="button" onClick={() => setWarehouse(true)}>Склад</button>
-            <button className="underline" type="button" onClick={() => void openDiary()}>Отчет</button>
-            <button className="text-[var(--mx-danger)] underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
+          <div className="flex flex-wrap gap-2">
+            <button className="mx-btn mx-btn-quiet" type="button" onClick={() => void renameFarm()}>Преименувай</button>
+            <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setPlansOpen(true)}>Планове</button>
+            <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setWarehouse(true)}>Склад</button>
+            <button className="mx-btn mx-btn-quiet" type="button" onClick={() => void openDiary()}>Отчет</button>
+            <button className="mx-btn mx-btn-danger" type="button" onClick={() => void removeFarm()}>Изтрий</button>
           </div>
           <ZipUpload onLoaded={async (result) => {
             if (!confirm("Новият файл обновява нивите със същото име. Ниви, които ги няма в файла, се трият заедно с историята. Продължи?")) return;
@@ -684,7 +685,10 @@ export default function AdminPage() {
           </form>
           {people.length > 0 ? (
             <div className="space-y-3 mx-card p-3">
-              <h2 className="text-sm font-semibold">Профили</h2>
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold">Профили</h2>
+                <p className="text-xs mx-muted">Паролите се съхраняват криптирано и не могат да се прочетат. Задай нова парола, ако е нужно.</p>
+              </div>
               {people.map((person) => {
                 const who = person.label || person.email || "профил";
                 return (
@@ -694,12 +698,9 @@ export default function AdminPage() {
                         <div className="font-medium">{person.label || "Без име"}</div>
                         <div className="truncate text-xs mx-muted">{person.email}</div>
                       </div>
-                      <button className="text-xs text-[var(--mx-danger)] underline" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
+                      <button className="mx-btn mx-btn-danger px-2 py-1 text-xs" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
                     </div>
-                    <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("password"); void changePassword(person.user_id, String(input ?? "")); event.currentTarget.reset(); }}>
-                      <input className="mx-input" name="password" placeholder="Нова парола" required minLength={6} />
-                      <button className="mx-btn mx-btn-primary" disabled={busy}>Смени</button>
-                    </form>
+                    <PasswordResetForm busy={busy} onSubmit={(password) => void changePassword(person.user_id, password)} />
                   </div>
                 );
               })}

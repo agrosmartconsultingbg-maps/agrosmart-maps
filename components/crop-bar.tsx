@@ -1,6 +1,7 @@
 import { cropTotals } from "@/lib/field-filter";
 
 const SHADES = [100, 72, 48, 30, 18];
+const chipClass = "mx-chip min-w-0 justify-center px-2 py-1 text-xs";
 
 function shade(index: number) {
   return `color-mix(in srgb, var(--mx-accent) ${SHADES[index % SHADES.length]}%, var(--mx-muted-surface))`;
@@ -18,15 +19,18 @@ export function CropBar({ data, crop, onCrop }: { data: GeoJSON.FeatureCollectio
           <span key={row.crop} title={`${row.crop}: ${row.pct}%`} style={{ width: `${row.pct}%`, background: shade(index) }} />
         ))}
       </div>
-      <div role="group" aria-label="Филтър по култура" className="flex flex-wrap items-center gap-2">
-        <button className="mx-chip shrink-0" type="button" aria-pressed={!crop} onClick={() => onCrop?.("")}>
-          Всички · {Math.round(total * 100) / 100} дка
+      <div role="group" aria-label="Филтър по култура" className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-9">
+        <button className={chipClass} type="button" aria-pressed={!crop} onClick={() => onCrop?.("")}>
+          <span className="truncate">Всички · {Math.round(total * 100) / 100} дка</span>
         </button>
-        {rows.map((row) => (
-          <button key={row.crop} className="mx-chip shrink-0" type="button" aria-pressed={crop === row.crop} onClick={() => pick(row.crop)}>
-            {row.crop} · {row.dka} дка · {row.pct}%
-          </button>
-        ))}
+        {rows.map((row) => {
+          const label = `${row.crop} · ${row.dka} дка · ${row.pct}%`;
+          return (
+            <button key={row.crop} className={chipClass} type="button" title={label} aria-pressed={crop === row.crop} onClick={() => pick(row.crop)}>
+              <span className="truncate">{label}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

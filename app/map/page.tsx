@@ -11,7 +11,7 @@ import { FieldList, FieldSwatch } from "@/components/field-list";
 import { WarehousePanel } from "@/components/warehouse-panel";
 import { OfflineBanner } from "@/components/offline-banner";
 import { downloadReport, downloadYearReport } from "@/lib/report";
-import { filterFields, nextSeason, uniqueValues } from "@/lib/field-filter";
+import { fieldId, filterFields, historyText, nextSeason, planIndex, searchKey, uniqueValues, type FieldSearchIndex } from "@/lib/field-filter";
 import { CropBar } from "@/components/crop-bar";
 import { PlanBar, fieldProgress, planTitle, type PlanProgress } from "@/components/plan-bar";
 import { PlanPanel, planBlockOptions } from "@/components/plan-panel";
@@ -93,7 +93,8 @@ export default function MapPage() {
   const [plans, setPlans] = useState<PlanProgress[]>([]);
   const [planId, setPlanId] = useState("");
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
-  const filtered = filterFields(fields?.geojson ?? null, query, crop, year);
+  const [historyIndex, setHistoryIndex] = useState<FieldSearchIndex>({});
+  const filtered = filterFields(fields?.geojson ?? null, query, crop, year, [historyIndex, planIndex(plans, year)]);
   const activePlan = plans.find((plan) => plan.id === planId);
   const planName = activePlan ? planTitle(activePlan) : "";
   const planIds = new Set((activePlan?.blocks ?? []).map((block) => String(block.field_id)));
@@ -109,6 +110,23 @@ export default function MapPage() {
   function pickPlan(id: string) {
     setPlanId(id);
     if (id) setCrop("");
+  }
+  async function indexOperations(text: string) {
+    const supabase = getSupabaseBrowserClient();
+    if (!text.trim() || !supabase || !online()) return;
+    const missing = (fields?.geojson?.features ?? [])
+      .map(fieldId)
+      .filter((id) => id && !(searchKey(year, id) in historyIndex));
+    const loaded: FieldSearchIndex = {};
+    for (let start = 0; start < missing.length; start += 6) {
+      await Promise.all(
+        missing.slice(start, start + 6).map(async (id) => {
+          const { data, error } = await supabase.rpc("field_history", { p_field_id: id, p_season: year || null });
+          if (!error && data) loaded[searchKey(year, id)] = historyText(data);
+        }),
+      );
+    }
+    if (Object.keys(loaded).length > 0) setHistoryIndex((current) => ({ ...current, ...loaded }));
   }
   const groups = activity.reduce<Record<string, ActivityRow[]>>((acc, item) => {
     const key = dayLabel(item.created_at);
@@ -373,7 +391,7 @@ export default function MapPage() {
           <label className="relative flex min-w-0 flex-1 items-center">
             <span className="sr-only">Търси нива</span>
             <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--mx-muted)]" aria-hidden />
-            <input type="search" className="mx-input h-10 pl-9" placeholder="Търси нива" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <input type="search" className="mx-input h-10 pl-9" placeholder="Търси нива, култура, операция, препарат" value={query} onChange={(event) => { setQuery(event.target.value); void indexOperations(event.target.value); }} />
           </label>
           <button type="button" className="mx-btn mx-btn-icon relative shrink-0" aria-label="Слоеве и меню" onClick={() => setMenu(true)}>
             <Layers className="h-5 w-5" aria-hidden />

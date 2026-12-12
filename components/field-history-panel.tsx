@@ -1035,15 +1035,13 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
   return (
     <aside className="flex min-h-0 flex-1 flex-col">
-      <header className="shrink-0 space-y-3 px-4 pb-3 pt-4">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="hidden truncate text-lg font-semibold lg:block">{localName || name}</h2>
-            {localName ? <p className="hidden truncate text-xs mx-muted lg:block">от файла: {name}</p> : null}
-            <div className="mt-1 flex flex-wrap items-center gap-2 lg:mt-2">
-              <span className="mx-badge">{areaDka != null ? `${areaDka} дка` : "Без площ"}</span>
-              <span className="mx-badge mx-badge-accent">{crop || "Без култура"}</span>
-            </div>
+      <header className="shrink-0 space-y-2 px-4 pb-3 pt-3">
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="hidden min-w-0 truncate text-base font-semibold lg:block lg:max-w-[14rem]">{localName || name}</h2>
+            {localName ? <span className="hidden min-w-0 truncate text-xs mx-muted lg:inline">от файла: {name}</span> : null}
+            <span className="mx-badge">{areaDka != null ? `${areaDka} дка` : "Без площ"}</span>
+            <span className="mx-badge mx-badge-accent">{crop || "Без култура"}</span>
           </div>
           <button className="mx-btn mx-btn-quiet mx-btn-icon hidden lg:grid" type="button" aria-label="Затвори" title="Затвори" onClick={onClose}>
             <X className="h-4 w-4" aria-hidden />
@@ -1051,7 +1049,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
         </div>
         <button className="mx-btn mx-btn-primary w-full" type="button" onClick={() => openComposer("operation")}>
           <Plus className="h-4 w-4" aria-hidden />
-          Запиши операция
+          Въведи операция
         </button>
       </header>
 
@@ -1082,7 +1080,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
         ) : null}
 
         {composer === "operation" ? (
-          <form className="mx-card space-y-3 p-4" onSubmit={addTreatment}>
+          <form className="mx-card space-y-2 p-3" onSubmit={addTreatment}>
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Нова обработка</h3>
               <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setComposer(null)}>Откажи</button>
