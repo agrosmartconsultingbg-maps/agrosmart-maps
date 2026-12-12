@@ -7,6 +7,7 @@ import { dropQueued, online, queueJob, readCache, saveBlob, saveCache, updateQue
 import type { PlanProgress } from "@/components/plan-bar";
 
 const COLORS = ["#c4a35a", "#234237", "#3b82f6", "#8a1c1c", "#6b5b95", "#e67e22", "#f1c40f", "#7f8c8d"];
+const CROPS = ["Пшеница", "Ечемик", "Слънчоглед", "Царевица", "Рапица", "Кариандър", "Люцерна"];
 
 const MENU = [
   { name: "Почвообработка", items: ["Оран", "Дискуване", "Култивиране", "Фрезоване", "Валиране", "Брануване", "Окопаване", "Сеитба"] },
@@ -869,11 +870,12 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, onClose, onS
           <input className="h-9 w-12" type="color" value={color} onChange={(event) => void saveColor(event.target.value)} />
         </div>
         <form className="grid grid-cols-2 gap-2" onSubmit={saveCrop}>
-          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Култура" value={crop} onChange={(e) => setCrop(e.target.value)} />
+          <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Култура" list="crops" value={crop} onChange={(e) => setCrop(e.target.value)} />
           <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Сезон" value={cropSeason} onChange={(e) => setCropSeason(e.target.value)} />
           <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Сорт / хибрид" value={variety} onChange={(e) => setVariety(e.target.value)} />
           <input className="min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" type="date" value={sowingDate} onChange={(e) => setSowingDate(e.target.value)} />
-          <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Предшественик" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} />
+          <input className="col-span-2 min-w-0 rounded border border-black/10 px-2 py-2 text-base placeholder:text-sm" placeholder="Предшественик" list="crops" value={previousCrop} onChange={(e) => setPreviousCrop(e.target.value)} />
+          <datalist id="crops">{CROPS.map((name) => <option key={name} value={name} />)}</datalist>
           <button className="col-span-2 rounded bg-[#234237] px-3 py-1 text-sm text-white" disabled={busy}>Запиши културата</button>
         </form>
         </>) : null}
