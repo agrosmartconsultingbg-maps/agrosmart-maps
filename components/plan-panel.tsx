@@ -131,53 +131,53 @@ export function PlanPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-[720] overflow-auto bg-[#f4f0e8]">
-      <div className="sticky top-0 z-10 flex items-center justify-between bg-[#234237] px-3 py-3 text-white" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
-        <button className="text-sm" type="button" onClick={onClose}>Затвори</button>
-        <h2 className="text-base">Планове</h2>
+    <div className="mx-overlay z-[720]">
+      <div className="mx-overlay-header" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
+        <button className="mx-btn mx-btn-quiet" type="button" onClick={onClose}>Затвори</button>
+        <h2 className="text-base font-semibold">Планове</h2>
         <span className="w-14" />
       </div>
       <div className="mx-auto max-w-3xl space-y-4 p-4">
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
-        <form className="space-y-2 rounded-lg border border-black/10 bg-white/80 p-3" onSubmit={save}>
-          <h3 className="text-sm">Нов план {season ? `· ${season}` : ""}</h3>
-          <select className="w-full rounded border border-black/10 px-2 py-2 text-sm" value={group} onChange={(event) => chooseGroup(event.target.value)}>
+        {error ? <p className="text-sm text-[var(--mx-danger)]">{error}</p> : null}
+        {done ? <p className="text-sm text-[var(--mx-accent)]">{done}</p> : null}
+        <form className="space-y-2 mx-card p-3" onSubmit={save}>
+          <h3 className="text-sm font-semibold">Нов план {season ? `· ${season}` : ""}</h3>
+          <select className="w-full mx-input" value={group} onChange={(event) => chooseGroup(event.target.value)}>
             <option value="">Избери обработка</option>
             {MENU.map((entry, index) => <option key={entry.name} value={entry.name}>{index + 1}. {entry.name}</option>)}
           </select>
           {current ? (
-            <select className="w-full rounded border border-black/10 px-2 py-2 text-sm" value={item} onChange={(event) => setItem(event.target.value)}>
+            <select className="w-full mx-input" value={item} onChange={(event) => setItem(event.target.value)}>
               {current.items.map((name) => <option key={name}>{name}</option>)}
             </select>
           ) : null}
           <StockPick stock={stock} value={stockId} onChange={setStockId} />
           <div className="flex gap-2">
-            <select className="min-w-0 flex-1 rounded border border-black/10 px-2 py-2 text-sm" value={pick} onChange={(event) => setPick(event.target.value)}>
+            <select className="min-w-0 flex-1 mx-input" value={pick} onChange={(event) => setPick(event.target.value)}>
               <option value="">Добави блок</option>
               {blocks.filter((block) => !chosen.includes(block.id)).map((block) => (
                 <option key={block.id} value={block.id}>{block.name} · {block.area} дка</option>
               ))}
             </select>
-            <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={addBlock} disabled={!pick}>Добави</button>
+            <button className="mx-btn" type="button" onClick={addBlock} disabled={!pick}>Добави</button>
           </div>
           {chosenBlocks.length > 0 ? (
-            <ul className="divide-y divide-black/5 text-sm">
+            <ul className="divide-y divide-[var(--mx-line)] text-sm">
               {chosenBlocks.map((block) => (
                 <li key={block.id} className="flex items-center justify-between py-2">
                   <span>{block.name} · {block.area} дка</span>
-                  <button className="text-xs text-red-700" type="button" onClick={() => setChosen((ids) => ids.filter((id) => id !== block.id))}>Махни</button>
+                  <button className="text-xs text-[var(--mx-danger)]" type="button" onClick={() => setChosen((ids) => ids.filter((id) => id !== block.id))}>Махни</button>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-xs text-black/50">Още няма добавени блокове.</p>}
+          ) : <p className="text-xs mx-muted">Още няма добавени блокове.</p>}
           <p className="text-sm">Общо за плана: {total} дка</p>
-          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>{busy ? "Записвам..." : "Запази плана"}</button>
+          <button className="mx-btn mx-btn-primary" disabled={busy}>{busy ? "Записвам..." : "Запази плана"}</button>
         </form>
-        <section className="rounded-lg border border-black/10 bg-white/80 p-3">
-          <h3 className="text-sm">Създадени</h3>
-          {plans.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма план за тази година.</p> : null}
-          <ul className="mt-2 divide-y divide-black/5">
+        <section className="mx-card p-3">
+          <h3 className="text-sm font-semibold">Създадени</h3>
+          {plans.length === 0 ? <p className="mt-2 text-sm mx-muted">Още няма план за тази година.</p> : null}
+          <ul className="mt-2 divide-y divide-[var(--mx-line)]">
             {plans.map((plan) => {
               const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
               const title = plan.product ? `${kind} · ${plan.product}` : plan.operation_type;
@@ -186,10 +186,10 @@ export function PlanPanel({
                 <li key={plan.id} className="py-2 text-sm">
                   <div className="flex items-center justify-between gap-3">
                     <span className="font-medium">{title} · {plan.planned_dka} дка</span>
-                    <button className="shrink-0 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void remove(plan.id)}>Махни плана</button>
+                    <button className="shrink-0 px-2 py-1 text-xs text-[var(--mx-danger)]" type="button" onClick={() => void remove(plan.id)}>Махни плана</button>
                   </div>
-                  {rows.length === 0 ? <p className="mt-1 text-xs text-black/50">Няма добавени ниви.</p> : (
-                    <ul className="mt-1 divide-y divide-black/5">
+                  {rows.length === 0 ? <p className="mt-1 text-xs mx-muted">Няма добавени ниви.</p> : (
+                    <ul className="mt-1 divide-y divide-[var(--mx-line)]">
                       {rows.map((block) => {
                         const step = fieldProgress(block);
                         const area = Number(block.area_dka) || 0;
@@ -198,12 +198,12 @@ export function PlanPanel({
                             <span className="min-w-0">
                               <span className="block truncate">{blockName(block.field_id, block.name, block.local_name)} · {area} дка</span>
                               <span className="block text-xs">
-                                <span className="text-green-700">{step.done} дка · {step.donePct}%</span>
+                                <span className="text-[var(--mx-accent)]">{step.done} дка · {step.donePct}%</span>
                                 {" · "}
-                                <span className="text-red-700">остават {step.remain} дка · {step.remainPct}%</span>
+                                <span className="text-[var(--mx-danger)]">остават {step.remain} дка · {step.remainPct}%</span>
                               </span>
                             </span>
-                            <button className="shrink-0 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void dropBlock(plan.id, block.field_id)}>Махни</button>
+                            <button className="shrink-0 px-2 py-1 text-xs text-[var(--mx-danger)]" type="button" onClick={() => void dropBlock(plan.id, block.field_id)}>Махни</button>
                           </li>
                         );
                       })}

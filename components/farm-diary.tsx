@@ -84,27 +84,27 @@ function recordParts(item: ReportRow) {
 
 export function FarmDiary({ rows, onClose, onDownload }: { rows: ReportRow[]; onClose: () => void; onDownload: () => void }) {
   return (
-    <div className="fixed inset-0 z-[720] overflow-auto bg-[#f4f0e8]">
-      <div className="sticky top-0 z-10 flex items-center justify-between bg-[#e8b923] px-3 py-3 text-white" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
-        <button className="text-sm" type="button" onClick={onClose}>Затвори</button>
-        <h2 className="text-base">Дневник</h2>
-        <button className="text-sm" type="button" onClick={onDownload}>Експорт отчет</button>
+    <div className="mx-overlay z-[720]">
+      <div className="mx-overlay-header" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
+        <button className="mx-btn mx-btn-quiet" type="button" onClick={onClose}>Затвори</button>
+        <h2 className="text-base font-semibold">Дневник</h2>
+        <button className="mx-btn" type="button" onClick={onDownload}>Експорт отчет</button>
       </div>
-      {rows.length === 0 ? <p className="p-4 text-sm">Няма записи за четене. Отвори стопанството веднъж с интернет.</p> : null}
-      <ul className="space-y-2 px-3 py-3">
+      {rows.length === 0 ? <p className="p-4 text-sm mx-muted">Няма записи за четене. Отвори стопанството веднъж с интернет.</p> : null}
+      <ul className="space-y-3 p-4">
         {[...rows].sort((left, right) => String(right.event_date ?? "").localeCompare(String(left.event_date ?? ""))).map((item, index) => {
           const parts = recordParts(item);
           return (
-            <li key={`${item.block}-${item.event_date}-${index}`} className="rounded bg-white px-3 py-2 text-sm">
+            <li key={`${item.block}-${item.event_date}-${index}`} className="mx-card px-4 py-3 text-sm">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="font-medium">{parts.date}</span>
                 <span>{parts.name}</span>
-                <span className="text-black/60">{parts.dka}</span>
-                {parts.crop ? <span className="text-black/60">{parts.crop}</span> : null}
-                <span className="text-[#234237]">{parts.kind}</span>
+                <span className="mx-muted">{parts.dka}</span>
+                {parts.crop ? <span className="mx-muted">{parts.crop}</span> : null}
+                <span className="mx-badge">{parts.kind}</span>
               </div>
-              {parts.body ? <p className="mt-1 whitespace-normal break-words text-black/80">{parts.body}</p> : null}
-              {parts.who ? <p className="mt-1 text-xs text-black/50">{parts.who}</p> : null}
+              {parts.body ? <p className="mt-1 whitespace-normal break-words text-[var(--mx-ink)]">{parts.body}</p> : null}
+              {parts.who ? <p className="mt-1 text-xs mx-muted">{parts.who}</p> : null}
             </li>
           );
         })}

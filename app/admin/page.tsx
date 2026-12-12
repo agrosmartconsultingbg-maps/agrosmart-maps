@@ -19,6 +19,8 @@ import { MobileSheet } from "@/components/mobile-sheet";
 import { readCache, saveCache, online } from "@/lib/offline";
 import { warmHistories } from "@/lib/field-cache";
 import { FarmDiary, type ReportRow } from "@/components/farm-diary";
+import { ThemeSwitch } from "@/components/map-theme-switch";
+import { useMapTheme } from "@/lib/map-theme";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -82,6 +84,7 @@ export default function AdminPage() {
   const [plans, setPlans] = useState<PlanProgress[]>([]);
   const [planId, setPlanId] = useState("");
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
+  const [theme, setTheme] = useMapTheme();
 
   const selected = clients.find((client) => client.id === selectedId);
   const people = accounts.filter((account) => account.client_id === selectedId);
@@ -435,17 +438,17 @@ export default function AdminPage() {
   const barClass = barRows >= 2 ? "mobile-bar-plans" : barRows === 1 ? "mobile-bar-crops" : "mobile-bar";
 
   return (
-    <main className="min-h-screen" style={{ "--mobile-top": mobileTop } as React.CSSProperties}>
-      <header ref={headerRef} className={`${barClass} fixed inset-x-0 top-0 z-[600] flex flex-col bg-[#e8b923] text-white lg:hidden`}>
+    <main data-theme={theme} className="map-app min-h-screen" style={{ "--mobile-top": mobileTop } as React.CSSProperties}>
+      <header ref={headerRef} className={`${barClass} fixed inset-x-0 top-0 z-[600] flex flex-col mx-glass lg:hidden`}>
         <div className="flex h-12 w-full items-center px-2">
           <button className="grid h-10 w-10 shrink-0 place-items-center text-xl" type="button" onClick={() => setMenu(true)}>☰</button>
-          <input className="mx-1 h-9 min-w-0 flex-1 rounded-full bg-white px-3 text-base text-black placeholder:text-black/40" placeholder="Търси нива" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input className="mx-1 mx-input h-9 min-h-0 min-w-0 flex-1 rounded-full py-0 px-3 text-base" placeholder="Търси нива" value={query} onChange={(event) => setQuery(event.target.value)} />
           {query ? <button className="px-1 text-sm" type="button" onClick={() => setQuery("")}>✕</button> : null}
-          <button className="ml-1 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-black/10 text-sm" type="button" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))} title="Изход">⏻</button>
+          <button className="mx-btn mx-btn-icon ml-1 h-9 w-9 shrink-0 text-sm" type="button" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))} title="Изход">⏻</button>
         </div>
         <OfflineBanner />
         {showCrops || plans.length > 0 ? (
-          <div className="bg-[#f4f0e8] text-[#1c1916]">
+          <div className="bg-[var(--mx-canvas)] text-[var(--mx-ink)]">
             {showCrops ? <CropBar scroll data={filterFields(fields?.geojson ?? null, "", "", year)} crop={crop} onCrop={pickCrop} /> : null}
             <PlanBar scroll plans={plans} planId={planId} onPlan={pickPlan} />
           </div>
@@ -453,7 +456,7 @@ export default function AdminPage() {
       </header>
       <div className="mobile-map fixed inset-x-0 bottom-0 lg:hidden" style={{ "--sheet": selectedBlock ? "7.5rem" : "0px" } as React.CSSProperties}>
         {mobile ? <FieldMap tall data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={(field) => { setSelectedBlock(field); setSheetOpen(Boolean(field)); }} onChanged={() => void loadFields(selectedId)} /> : null}
-        {error ? <p className="absolute left-3 right-16 top-16 z-[520] rounded bg-white px-3 py-2 text-sm shadow">{error}</p> : null}
+        {error ? <p className="absolute left-3 right-16 top-16 z-[520] mx-card px-3 py-2 text-sm shadow-[var(--mx-shadow)]">{error}</p> : null}
         {selectedBlock ? (
           <MobileSheet
             open={sheetOpen}
@@ -467,19 +470,19 @@ export default function AdminPage() {
         ) : null}
       </div>
       {query.trim() && mobile ? (
-        <div className="fixed inset-x-0 z-[640] max-h-64 overflow-auto bg-white shadow lg:hidden" style={{ top: "var(--mobile-top)" }}>
-          {matches.length === 0 ? <p className="px-3 py-3 text-sm text-black/50">Няма такава нива.</p> : null}
+        <div className="fixed inset-x-0 z-[640] max-h-64 overflow-auto mx-glass lg:hidden" style={{ top: "var(--mobile-top)" }}>
+          {matches.length === 0 ? <p className="px-3 py-3 text-sm mx-muted">Няма такава нива.</p> : null}
           <ul>
             {matches.map((feature) => {
               const id = String(feature.properties?.field_id ?? feature.id ?? "");
               const name = String(feature.properties?.local_name || feature.properties?.block_name);
               return (
-                <li key={id} className="border-b border-black/5">
+                <li key={id} className="border-b border-[var(--mx-line)]">
                   <button className="flex w-full items-center justify-between gap-2 px-3 py-3 text-left" type="button" onClick={() => { setSelectedBlock({ id, name: String(feature.properties?.block_name), areaDka: Number(feature.properties?.area_dka ?? 0) }); setSheetOpen(true); setQuery(""); }}>
                     <FieldSwatch color={String(feature.properties?.color || "")} />
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{name}</span>
-                      <span className="text-xs text-black/50">{String(feature.properties?.crop || "Неопределено")}</span>
+                      <span className="text-xs mx-muted">{String(feature.properties?.crop || "Неопределено")}</span>
                     </span>
                     <span className="text-sm">{String(feature.properties?.area_dka ?? "")} дка</span>
                   </button>
@@ -491,29 +494,29 @@ export default function AdminPage() {
       ) : null}
       {menu ? (
         <div className="fixed inset-0 z-[700] bg-black/40 lg:hidden" onClick={() => setMenu(false)}>
-          <div className="h-full w-[min(20rem,100vw)] overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
-            <div className="sticky top-0 z-10 bg-[#e8b923] text-white">
+          <div className="h-full w-[min(20rem,100vw)] overflow-auto bg-[var(--mx-canvas)]" onClick={(event) => event.stopPropagation()}>
+            <div className="sticky top-0 z-10 mx-glass">
               <div className="flex items-center justify-between px-3 py-3">
                 <h2>{selected?.name ?? "Стопанство"}</h2>
-                <button type="button" onClick={() => setMenu(false)}>✕</button>
+                <button className="mx-btn mx-btn-icon" type="button" onClick={() => setMenu(false)} aria-label="Затвори">✕</button>
               </div>
               <div className="flex">
-                <button className={`flex-1 py-2 text-sm ${menuTab === "fields" ? "bg-white text-black" : ""}`} type="button" onClick={() => setMenuTab("fields")}>Ниви</button>
-                <button className={`flex-1 py-2 text-sm ${menuTab === "farm" ? "bg-white text-black" : ""}`} type="button" onClick={() => setMenuTab("farm")}>Стопанство</button>
+                <button className="mx-tab" type="button" aria-selected={menuTab === "fields"} onClick={() => setMenuTab("fields")}>Ниви</button>
+                <button className="mx-tab" type="button" aria-selected={menuTab === "farm"} onClick={() => setMenuTab("farm")}>Стопанство</button>
               </div>
             </div>
             {menuTab === "fields" ? (
             <div className="space-y-3 p-3">
-              <select className="w-full rounded border border-black/10 px-3 py-2 text-base" value={selectedId} onChange={(e) => { setPlanId(""); setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
+              <select className="mx-input" value={selectedId} onChange={(e) => { setPlanId(""); setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
                 {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
               </select>
               <FieldFilters hideActions hideSearch query={query} crop={crop} year={year} crops={uniqueValues(fields?.geojson ?? null, "crop")} years={[...new Set([...extraYears, ...uniqueValues(fields?.geojson ?? null, "crop_season")])].sort()} onQuery={setQuery} onCrop={pickCrop} onYear={(value) => { setPlanId(""); setYear(value); void loadFields(selectedId, value); }} onNewYear={() => void createYear()} onDeleteYear={() => void deleteYear()} onExportYear={() => void exportYear()} />
               <div className="flex flex-wrap gap-2">
-                <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void createYear()}>Нова година</button>
-                <button className="rounded border border-black/10 px-3 py-2 text-sm" type="button" onClick={() => void openYear()} disabled={!year}>Годината</button>
-                <button className="rounded border border-red-200 px-3 py-2 text-sm text-red-700" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
+                <button className="mx-btn" type="button" onClick={() => void createYear()}>Нова година</button>
+                <button className="mx-btn" type="button" onClick={() => void openYear()} disabled={!year}>Годината</button>
+                <button className="mx-btn mx-btn-danger" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
               </div>
-              <ul className="divide-y divide-black/10">
+              <ul className="divide-y divide-[var(--mx-line)]">
                 {listed.features.map((feature) => {
                   const id = String(feature.properties?.field_id ?? feature.id ?? "");
                   const step = planSteps[id];
@@ -523,8 +526,8 @@ export default function AdminPage() {
                         <FieldSwatch color={String(feature.properties?.color || "")} />
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium">{String(feature.properties?.local_name || feature.properties?.block_name)}</span>
-                          {step ? <span className="block text-xs"><span className="text-green-700">{step.done} дка · {step.donePct}%</span>{" · "}<span className="text-red-700">остават {step.remain} дка · {step.remainPct}%</span></span> : null}
-                          <span className="text-xs text-black/50">{String(feature.properties?.block_name)}</span>
+                          {step ? <span className="block text-xs"><span className="text-[var(--mx-accent)]">{step.done} дка · {step.donePct}%</span>{" · "}<span className="text-[var(--mx-danger)]">остават {step.remain} дка · {step.remainPct}%</span></span> : null}
+                          <span className="text-xs mx-muted">{String(feature.properties?.block_name)}</span>
                         </span>
                         <span className="text-sm">{String(feature.properties?.area_dka ?? "")} дка</span>
                       </button>
@@ -535,27 +538,28 @@ export default function AdminPage() {
             </div>
             ) : (
             <div className="space-y-4 p-3">
-              <button className="w-full rounded border border-black/10 px-3 py-3 text-sm" type="button" onClick={() => { setPlansOpen(true); setMenu(false); }}>Планове</button>
-              <button className="w-full rounded border border-black/10 px-3 py-3 text-sm" type="button" onClick={() => { setWarehouse(true); setMenu(false); }}>Склад</button>
-              <button className="w-full rounded bg-[#234237] px-3 py-3 text-sm text-white" type="button" onClick={() => void openDiary()}>Дневник на стопанството</button>
+              <ThemeSwitch theme={theme} onChange={setTheme} />
+              <button className="mx-btn w-full" type="button" onClick={() => { setPlansOpen(true); setMenu(false); }}>Планове</button>
+              <button className="mx-btn w-full" type="button" onClick={() => { setWarehouse(true); setMenu(false); }}>Склад</button>
+              <button className="mx-btn mx-btn-primary w-full" type="button" onClick={() => void openDiary()}>Дневник на стопанството</button>
               <section>
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm">История</h2>
+                  <h2 className="text-sm font-semibold">История</h2>
                   <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
                 </div>
-                {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+                {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm mx-muted">Още няма.</p> : null}
                 {Object.entries(showAll ? activity.reduce<Record<string, ActivityRow[]>>((acc, item) => { const key = dayLabel(item.created_at); acc[key] = acc[key] ?? []; acc[key].push(item); return acc; }, {}) : groups).map(([day, items]) => (
                   <section key={day} className="mt-3">
-                    <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
-                    <ul className="mt-1 divide-y divide-black/5">
+                    <h3 className="text-xs uppercase tracking-wide mx-muted">{day}</h3>
+                    <ul className="mt-1 divide-y divide-[var(--mx-line)]">
                       {items.map((item) => (
                         <li key={item.id}>
-                          <button className="w-full py-2 text-left text-sm hover:bg-black/5 disabled:hover:bg-transparent" type="button" disabled={!item.block} onClick={() => openRecord(item)}>
+                          <button className="w-full py-2 text-left text-sm rounded-md px-2 hover:bg-[var(--mx-muted-surface)] disabled:hover:bg-transparent" type="button" disabled={!item.block} onClick={() => openRecord(item)}>
                             <div className="flex items-baseline justify-between gap-3">
                               <div className="font-medium">{item.who}</div>
-                              <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                              <div className="text-xs mx-muted">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
                             </div>
-                            <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                            <div className="mx-muted">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
                           </button>
                         </li>
                       ))}
@@ -563,10 +567,10 @@ export default function AdminPage() {
                   </section>
                 ))}
               </section>
-              {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
-              {error ? <p className="text-sm text-red-700">{error}</p> : null}
-              <p className="text-xs text-black/50">Ново стопанство, ZIP, профили и пароли са само на компютър.</p>
-              <p className="text-xs text-black/50">За икона на началния екран: на iPhone Сподели → Добави към началния екран. На Android менюто на браузъра → Добави към началния екран.</p>
+              {done ? <p className="text-sm text-[var(--mx-accent)]">{done}</p> : null}
+              {error ? <p className="text-sm text-[var(--mx-danger)]">{error}</p> : null}
+              <p className="text-xs mx-muted">Ново стопанство, ZIP, профили и пароли са само на компютър.</p>
+              <p className="text-xs mx-muted">За икона на началния екран: на iPhone Сподели → Добави към началния екран. На Android менюто на браузъра → Добави към началния екран.</p>
             </div>
             )}
           </div>
@@ -575,10 +579,11 @@ export default function AdminPage() {
       {warehouse && selectedId ? <WarehousePanel clientId={selectedId} onClose={() => setWarehouse(false)} /> : null}
       {plansOpen && selectedId ? <PlanPanel clientId={selectedId} season={year} blocks={planBlockOptions(fields?.geojson ?? null)} plans={plans} onClose={() => setPlansOpen(false)} onSaved={() => void loadPlans(selectedId, year)} /> : null}
       {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`${selected?.name ?? "godina"}-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport(`${selected?.name ?? "otchet"}.csv`, diary as Record<string, string | number | null>[])} /> : null}
-      <header className="hidden items-center justify-between border-b border-black/10 px-4 py-4 sm:px-6 lg:flex">
-        <div><p className="text-xs tracking-[0.2em] uppercase text-[#234237]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
+      <header className="hidden items-center justify-between border-b border-[var(--mx-line)] px-4 py-4 sm:px-6 lg:flex">
+        <div><p className="text-xs tracking-[0.2em] uppercase text-[var(--mx-accent)]">Админ</p><h1 className="mt-1 text-2xl">Стопанства</h1></div>
         <div className="flex items-center gap-3">
-          <select className="rounded border border-black/10 bg-white px-3 py-2 text-sm" value={selectedId} onChange={(e) => { setPlanId(""); setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
+          <ThemeSwitch theme={theme} onChange={setTheme} compact />
+          <select className="mx-input w-auto" value={selectedId} onChange={(e) => { setPlanId(""); setSelectedId(e.target.value); setShowAll(false); setSelectedBlock(null); }}>
             {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
           </select>
           <button className="text-sm underline" onClick={() => void getSupabaseBrowserClient()?.auth.signOut().then(() => router.replace("/"))}>Изход</button>
@@ -589,7 +594,7 @@ export default function AdminPage() {
         <PlanBar plans={plans} planId={planId} onPlan={pickPlan} />
       </div>
       <section className="hidden space-y-4 p-4 sm:p-6 lg:block">
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        {error ? <p className="text-sm text-[var(--mx-danger)]">{error}</p> : null}
         <div className="space-y-4">
           <div className="relative">
             <FieldFilters
@@ -617,24 +622,24 @@ export default function AdminPage() {
               {selectedBlock ? (
                 <FieldHistoryPanel fieldId={selectedBlock.id} name={selectedBlock.name} areaDka={selectedBlock.areaDka} season={year} siblings={planBlockOptions(fields?.geojson ?? null)} onClose={() => setSelectedBlock(null)} onSaved={() => { void load(); void loadFields(selectedId); void loadPlans(selectedId, year); }} />
               ) : (
-                <div className="h-full overflow-auto rounded-lg border border-black/10 bg-white/70 p-3">
+                <div className="h-full overflow-auto mx-card p-3">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm">Записи за {selected?.name ?? "стопанството"}</h2>
+                    <h2 className="text-sm font-semibold">Записи за {selected?.name ?? "стопанството"}</h2>
                     <button className="text-xs underline" type="button" onClick={() => setShowAll((value) => !value)}>{showAll ? "Само това" : "Всички"}</button>
                   </div>
-                  {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
+                  {farmActivity.length === 0 && !showAll ? <p className="mt-2 text-sm mx-muted">Още няма.</p> : null}
                   {Object.entries(showAll ? activity.reduce<Record<string, ActivityRow[]>>((acc, item) => { const key = dayLabel(item.created_at); acc[key] = acc[key] ?? []; acc[key].push(item); return acc; }, {}) : groups).map(([day, items]) => (
                     <section key={day} className="mt-3">
-                      <h3 className="text-xs uppercase tracking-wide text-black/50">{day}</h3>
-                      <ul className="mt-1 divide-y divide-black/5">
+                      <h3 className="text-xs uppercase tracking-wide mx-muted">{day}</h3>
+                      <ul className="mt-1 divide-y divide-[var(--mx-line)]">
                         {items.map((item) => (
                           <li key={item.id}>
-                            <button className="w-full py-2 text-left text-sm hover:bg-black/5 disabled:hover:bg-transparent" type="button" disabled={!item.block} onClick={() => openRecord(item)}>
+                            <button className="w-full py-2 text-left text-sm rounded-md px-2 hover:bg-[var(--mx-muted-surface)] disabled:hover:bg-transparent" type="button" disabled={!item.block} onClick={() => openRecord(item)}>
                               <div className="flex items-baseline justify-between gap-3">
                                 <div className="font-medium">{item.who}</div>
-                                <div className="text-xs text-black/50">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
+                                <div className="text-xs mx-muted">{new Date(item.created_at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</div>
                               </div>
-                              <div className="text-black/70">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
+                              <div className="mx-muted">{showAll && item.farm ? `${item.farm} · ` : ""}{item.block ? `${item.block}: ` : ""}{item.summary.replace(/^[^:]+:\s*/, "")}</div>
                             </button>
                           </li>
                         ))}
@@ -645,19 +650,19 @@ export default function AdminPage() {
               )}
             </div>
           </div>
-        <div className="grid gap-4 border-t border-black/10 pt-4 lg:grid-cols-3">
-<form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={createClient}>
-            <h2 className="text-sm">Ново стопанство</h2>
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Име" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
-            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>Създай</button>
+        <div className="grid gap-4 border-t border-[var(--mx-line)] pt-4 lg:grid-cols-3">
+<form className="space-y-2 mx-card p-3" onSubmit={createClient}>
+            <h2 className="text-sm font-semibold">Ново стопанство</h2>
+            <input className="mx-input" placeholder="Име" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
+            <input className="mx-input" placeholder="Село" value={village} onChange={(e) => setVillage(e.target.value)} />
+            <button className="mx-btn mx-btn-primary" disabled={busy}>Създай</button>
           </form>
           <div className="flex flex-wrap gap-3 text-sm">
             <button className="underline" type="button" onClick={() => void renameFarm()}>Преименувай</button>
             <button className="underline" type="button" onClick={() => setPlansOpen(true)}>Планове</button>
             <button className="underline" type="button" onClick={() => setWarehouse(true)}>Склад</button>
             <button className="underline" type="button" onClick={() => void openDiary()}>Отчет</button>
-            <button className="text-red-700 underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
+            <button className="text-[var(--mx-danger)] underline" type="button" onClick={() => void removeFarm()}>Изтрий</button>
           </div>
           <ZipUpload onLoaded={async (result) => {
             if (!confirm("Новият файл обновява нивите със същото име. Ниви, които ги няма в файла, се трият заедно с историята. Продължи?")) return;
@@ -670,38 +675,38 @@ export default function AdminPage() {
             setDone(`Обновени ${data} ниви за ${selected?.name ?? "стопанството"}.`);
             await loadFields(selectedId);
           }} />
-          <form className="space-y-2 rounded-lg border border-black/10 bg-white/70 p-3" onSubmit={addAccount}>
-            <h2 className="text-sm">Профил за {selected?.name ?? "стопанството"}</h2>
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" placeholder="Кой е" value={label} onChange={(e) => setLabel(e.target.value)} />
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" type="email" placeholder="Имейл" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <input className="w-full rounded border border-black/10 px-3 py-2 text-sm" type="text" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
-            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy || !selectedId}>Дай достъп</button>
+          <form className="space-y-2 mx-card p-3" onSubmit={addAccount}>
+            <h2 className="text-sm font-semibold">Профил за {selected?.name ?? "стопанството"}</h2>
+            <input className="mx-input" placeholder="Кой е" value={label} onChange={(e) => setLabel(e.target.value)} />
+            <input className="mx-input" type="email" placeholder="Имейл" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input className="mx-input" type="text" placeholder="Парола" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+            <button className="mx-btn mx-btn-primary" disabled={busy || !selectedId}>Дай достъп</button>
           </form>
           {people.length > 0 ? (
-            <div className="space-y-3 rounded-lg border border-black/10 bg-white/70 p-3">
-              <h2 className="text-sm">Профили</h2>
+            <div className="space-y-3 mx-card p-3">
+              <h2 className="text-sm font-semibold">Профили</h2>
               {people.map((person) => {
                 const who = person.label || person.email || "профил";
                 return (
-                  <div key={person.user_id} className="space-y-2 border-t border-black/5 pt-2 first:border-0 first:pt-0">
+                  <div key={person.user_id} className="space-y-2 border-t border-[var(--mx-line)] pt-2 first:border-0 first:pt-0">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 text-sm">
                         <div className="font-medium">{person.label || "Без име"}</div>
-                        <div className="truncate text-xs text-black/60">{person.email}</div>
+                        <div className="truncate text-xs mx-muted">{person.email}</div>
                       </div>
-                      <button className="text-xs text-red-700 underline" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
+                      <button className="text-xs text-[var(--mx-danger)] underline" type="button" disabled={busy} onClick={() => void deleteAccount(person.user_id, who)}>Изтрий</button>
                     </div>
                     <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("password"); void changePassword(person.user_id, String(input ?? "")); event.currentTarget.reset(); }}>
-                      <input className="min-w-0 flex-1 rounded border border-black/10 px-2 py-1 text-sm" name="password" placeholder="Нова парола" required minLength={6} />
-                      <button className="rounded bg-[#234237] px-2 py-1 text-xs text-white" disabled={busy}>Смени</button>
+                      <input className="mx-input" name="password" placeholder="Нова парола" required minLength={6} />
+                      <button className="mx-btn mx-btn-primary" disabled={busy}>Смени</button>
                     </form>
                   </div>
                 );
               })}
             </div>
           ) : null}
-          {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
-          {error ? <p className="text-sm text-red-700">{error}</p> : null}
+          {done ? <p className="text-sm text-[var(--mx-accent)]">{done}</p> : null}
+          {error ? <p className="text-sm text-[var(--mx-danger)]">{error}</p> : null}
         </div>
         </div>
       </section>

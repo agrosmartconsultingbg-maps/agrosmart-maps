@@ -119,7 +119,7 @@ export function ZipUpload({
 
   return (
     <div className="space-y-4">
-      <label className="block rounded-lg border border-dashed border-[#234237] bg-white/60 p-4">
+      <label className="mx-card block border-dashed p-4">
         <span className="block text-sm">Качи ZIP с нивите (gps.shp)</span>
         <input
           className="mt-2 block w-full text-sm"
@@ -130,11 +130,11 @@ export function ZipUpload({
         />
       </label>
       {busy ? <p className="text-sm">Чета архива...</p> : null}
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="text-sm text-[var(--mx-danger)]">{error}</p> : null}
       {blocks.length > 0 ? (
-        <div className="max-h-80 overflow-auto rounded-lg border border-black/10 bg-white/70">
+        <div className="mx-card max-h-80 overflow-auto">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-[#f4f0e8]">
+            <thead className="sticky top-0 bg-[var(--mx-muted-surface)]">
               <tr>
                 <th className="px-3 py-2 text-left">Блок</th>
                 <th className="px-3 py-2 text-right">дка</th>
@@ -142,7 +142,7 @@ export function ZipUpload({
             </thead>
             <tbody>
               {blocks.map((block, index) => (
-                <tr key={`${block.name}-${index}`} className="border-t border-black/5">
+                <tr key={`${block.name}-${index}`} className="border-t border-[var(--mx-line)]">
                   <td className="px-3 py-2">{block.name}</td>
                   <td className="px-3 py-2 text-right">{block.areaDka.toFixed(2)}</td>
                 </tr>

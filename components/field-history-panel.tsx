@@ -121,8 +121,8 @@ function FilePick({ name, accept, multiple, label, hint }: { name: string; accep
 
   return (
     <div className="space-y-2">
-      <button className="rounded border border-black/10 px-2 py-1 text-xs" type="button" onClick={() => input.current?.click()}>{label}</button>
-      <span className="ml-2 text-xs text-black/50">{names.length > 0 ? names.join(", ") : hint}</span>
+      <button className="mx-btn px-2 py-1 text-xs" type="button" onClick={() => input.current?.click()}>{label}</button>
+      <span className="ml-2 text-xs mx-muted">{names.length > 0 ? names.join(", ") : hint}</span>
       <input ref={input} className="hidden" name={name} type="file" accept={accept} multiple={multiple} onChange={choose} />
       {previews.length > 0 ? (
         <div className="flex flex-wrap gap-2">

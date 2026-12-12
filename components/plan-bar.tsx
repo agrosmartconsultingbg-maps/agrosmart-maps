@@ -55,10 +55,11 @@ export function PlanBar({ plans, scroll, planId, onPlan }: { plans: PlanProgress
             onClick={() => onPlan?.(on ? "" : plan.id)}
           >
             <span>{parts.title}</span>
-            <span className="h-1 w-10 overflow-hidden rounded-full bg-current/25" aria-hidden>
-              <span className="block h-full rounded-full bg-current" style={{ width: `${Math.min(100, parts.donePct)}%` }} />
+            <span className="mx-meter w-12 shrink-0" aria-hidden>
+              <span className="bg-[var(--mx-amber)]" style={{ width: `${Math.min(100, parts.donePct)}%` }} />
             </span>
             <span className="tabular-nums">{parts.donePct}%</span>
+            <span className="opacity-75">остават {parts.remain} дка</span>
           </button>
         );
       })}

@@ -1019,7 +1019,7 @@ export function FieldMap({ data, highlightId, clientId, tall, floating, onSelect
             </div>
           </>
         ) : null}
-        <div ref={host} className={tall || floating ? "h-full w-full" : "h-full min-h-[24rem] w-full rounded-lg border border-black/10"} />
+        <div ref={host} className={tall || floating ? "h-full w-full" : "h-full min-h-[24rem] w-full rounded-lg border border-[var(--mx-line)]"} />
         {note ? <p role="status" className={`mx-glass absolute z-[500] max-w-xs rounded-xl px-3 py-2 text-xs ${notePosition}`}>{note}</p> : null}
         {hover && mode === "view" ? (
           <div className="mx-glass pointer-events-none absolute z-[500] rounded-lg px-2 py-1 text-xs" style={{ left: hover.x + 12, top: hover.y + 12 }}>

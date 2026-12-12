@@ -57,15 +57,15 @@ function StockBox({
   onDelete: (item: Item) => void;
 }) {
   return (
-    <section className="rounded-lg border border-black/10 bg-white/80">
-      <h3 className="border-b border-black/10 px-3 py-2 text-sm font-medium">{title}</h3>
-      {rows.length === 0 ? <p className="px-3 py-3 text-sm text-black/40">Няма заприходени.</p> : null}
-      <ul className="divide-y divide-black/5 lg:hidden">
+    <section className="mx-card">
+      <h3 className="border-b border-[var(--mx-line)] px-4 py-3 text-sm font-semibold">{title}</h3>
+      {rows.length === 0 ? <p className="px-4 py-3 text-sm mx-muted">Няма заприходени.</p> : null}
+      <ul className="divide-y divide-[var(--mx-line)] lg:hidden">
         {rows.map((item) => (
           <li key={item.id} className="px-3 py-3">
             <div className="font-medium">{item.name}</div>
             <div className="text-sm">{item.quantity} {item.unit}</div>
-            <div className="text-xs text-black/50">
+            <div className="text-xs mx-muted">
               {[
                 item.unit_price == null ? "" : `цена ${item.unit_price}`,
                 item.invoice ? `фактура ${item.invoice}` : "",
@@ -74,15 +74,15 @@ function StockBox({
               ].filter(Boolean).join(" · ") || "Без партида и срок"}
             </div>
             <div className="mt-2 flex gap-2">
-              <button className="px-3 py-2 text-sm" type="button" onClick={() => onEdit(item)}>Промени</button>
-              <button className="px-3 py-2 text-sm text-red-700" type="button" onClick={() => onDelete(item)}>Изтрий</button>
+              <button className="mx-btn" type="button" onClick={() => onEdit(item)}>Промени</button>
+              <button className="mx-btn mx-btn-danger" type="button" onClick={() => onDelete(item)}>Изтрий</button>
             </div>
           </li>
         ))}
       </ul>
       <div className={`${rows.length === 0 ? "hidden" : "hidden lg:block"} overflow-x-auto`}>
         <table className="w-full min-w-[860px] text-left text-sm">
-          <thead className="text-xs text-black/50">
+          <thead className="text-xs mx-muted">
             <tr>
               <th className="px-3 py-2 font-medium">Име</th>
               <th className="px-3 py-2 font-medium">Количество</th>
@@ -96,7 +96,7 @@ function StockBox({
           </thead>
           <tbody>
             {rows.map((item) => (
-              <tr key={item.id} className="border-t border-black/5">
+              <tr key={item.id} className="border-t border-[var(--mx-line)]">
                 <td className="px-3 py-2 font-medium">{item.name}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{cell(item.quantity)}</td>
                 <td className="px-3 py-2">{cell(item.unit)}</td>
@@ -105,8 +105,8 @@ function StockBox({
                 <td className="px-3 py-2">{cell(item.lot)}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{item.expires_on ? bgDate(item.expires_on) : "—"}</td>
                 <td className="px-3 py-2 whitespace-nowrap">
-                  <button className="mr-1 px-2 py-1 text-xs" type="button" onClick={() => onEdit(item)}>Промени</button>
-                  <button className="px-2 py-1 text-xs text-red-700" type="button" onClick={() => onDelete(item)}>Изтрий</button>
+                  <button className="mx-tool mr-1" type="button" onClick={() => onEdit(item)}>Промени</button>
+                  <button className="mx-tool mx-tool-danger" type="button" onClick={() => onDelete(item)}>Изтрий</button>
                 </td>
               </tr>
             ))}
@@ -132,14 +132,14 @@ export function StockPick({
   const rows = stock.filter((row) => row.quantity > 0 && (row.id === value || !needle || `${row.name} ${row.kind ?? ""}`.toLowerCase().includes(needle)));
   return (
     <div className="min-w-0 space-y-1">
-      <input className="w-full rounded border border-black/10 px-2 py-2 text-sm" placeholder="Търси в склада" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
-      <select className="w-full rounded border border-black/10 px-2 py-2 text-sm" name="stock" value={value} onChange={(event) => onChange(event.target.value)}>
+      <input className="w-full mx-input" placeholder="Търси в склада" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+      <select className="w-full mx-input" name="stock" value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">От склада</option>
         {rows.map((row) => (
           <option key={row.id} value={row.id}>{row.name} · {row.quantity} {row.unit}</option>
         ))}
       </select>
-      {needle && matches.length === 0 ? <p className="text-xs text-black/50">Няма такъв в склада.</p> : null}
+      {needle && matches.length === 0 ? <p className="text-xs mx-muted">Няма такъв в склада.</p> : null}
     </div>
   );
 }
@@ -248,39 +248,39 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
   }
 
   return (
-    <div className="fixed inset-0 z-[720] overflow-auto bg-[#f4f0e8]">
-      <div className="sticky top-0 z-10 flex items-center justify-between bg-[#234237] px-3 py-3 text-white" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
-        <button className="text-sm" type="button" onClick={onClose}>Затвори</button>
-        <h2 className="text-base">Склад</h2>
+    <div className="mx-overlay z-[720]">
+      <div className="mx-overlay-header" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
+        <button className="mx-btn mx-btn-quiet" type="button" onClick={onClose}>Затвори</button>
+        <h2 className="text-base font-semibold">Склад</h2>
         <span className="w-14" />
       </div>
       <div className="mx-auto max-w-5xl space-y-4 p-4">
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
-        <form key={editing?.id ?? "new"} ref={formRef} className="grid gap-2 rounded-lg border border-black/10 bg-white/80 p-3 sm:grid-cols-2" onSubmit={editing ? saveEdit : receive}>
+        {error ? <p className="text-sm text-[var(--mx-danger)]">{error}</p> : null}
+        {done ? <p className="text-sm text-[var(--mx-accent)]">{done}</p> : null}
+        <form key={editing?.id ?? "new"} ref={formRef} className="mx-card grid gap-3 p-4 sm:grid-cols-2" onSubmit={editing ? saveEdit : receive}>
           <h3 className="sm:col-span-2 text-sm">{editing ? `Промяна · ${editing.name}` : "Заприхождане"}</h3>
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="name" placeholder="Име, напр. Раундъп" defaultValue={editing?.name ?? ""} required />
-          <select className="rounded border border-black/10 px-2 py-2 text-sm" name="kind" defaultValue={editing?.kind ?? "Препарат"}>
+          <input className="mx-input" name="name" placeholder="Име, напр. Раундъп" defaultValue={editing?.name ?? ""} required />
+          <select className="mx-input" name="kind" defaultValue={editing?.kind ?? "Препарат"}>
             <option>Препарат</option>
             <option>Тор</option>
             <option>Семе</option>
           </select>
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="quantity" type="number" min="0" step="0.001" placeholder="Количество" defaultValue={editing ? String(editing.quantity) : ""} required />
-          <select className="rounded border border-black/10 px-2 py-2 text-sm" name="unit" defaultValue={editing?.unit ?? "л"}>
+          <input className="mx-input" name="quantity" type="number" min="0" step="0.001" placeholder="Количество" defaultValue={editing ? String(editing.quantity) : ""} required />
+          <select className="mx-input" name="unit" defaultValue={editing?.unit ?? "л"}>
             <option value="л">л</option>
             <option value="кг">кг</option>
             <option value="бр">бр</option>
           </select>
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="price" type="number" min="0" step="0.01" placeholder="Цена за единица, по желание" defaultValue={editing?.unit_price ?? ""} />
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="invoice" placeholder="Фактура №" defaultValue={editing?.invoice ?? ""} />
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="lot" placeholder="Партида" defaultValue={editing?.lot ?? ""} />
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="expires" type="date" defaultValue={editing?.expires_on ? editing.expires_on.slice(0, 10) : ""} />
+          <input className="mx-input" name="price" type="number" min="0" step="0.01" placeholder="Цена за единица, по желание" defaultValue={editing?.unit_price ?? ""} />
+          <input className="mx-input" name="invoice" placeholder="Фактура №" defaultValue={editing?.invoice ?? ""} />
+          <input className="mx-input" name="lot" placeholder="Партида" defaultValue={editing?.lot ?? ""} />
+          <input className="mx-input" name="expires" type="date" defaultValue={editing?.expires_on ? editing.expires_on.slice(0, 10) : ""} />
           <div className="flex gap-2 sm:col-span-2">
-            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>{busy ? "Записвам..." : editing ? "Запази" : "Заприходи"}</button>
-            {editing ? <button className="px-3 py-2 text-sm" type="button" onClick={() => setEditing(null)}>Откажи</button> : null}
+            <button className="mx-btn mx-btn-primary" disabled={busy}>{busy ? "Записвам..." : editing ? "Запази" : "Заприходи"}</button>
+            {editing ? <button className="mx-btn" type="button" onClick={() => setEditing(null)}>Откажи</button> : null}
           </div>
         </form>
-        <input className="w-full rounded border border-black/10 bg-white/80 px-3 py-2 text-sm" placeholder="Търси в склада" value={find} onChange={(event) => setFind(event.target.value)} />
+        <input className="w-full mx-input" placeholder="Търси в склада" value={find} onChange={(event) => setFind(event.target.value)} />
         {STOCK_BOXES.map((box) => (
           <StockBox
             key={box.kind}
@@ -290,17 +290,17 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
             onDelete={(item) => void removeItem(item)}
           />
         ))}
-        <section className="rounded-lg border border-black/10 bg-white/80 p-3">
-          <h3 className="text-sm">Движения</h3>
-          {moves.length === 0 ? <p className="mt-2 text-sm text-black/50">Още няма.</p> : null}
-          <ul className="mt-2 divide-y divide-black/5">
+        <section className="mx-card p-3">
+          <h3 className="text-sm font-semibold">Движения</h3>
+          {moves.length === 0 ? <p className="mt-2 text-sm mx-muted">Още няма.</p> : null}
+          <ul className="mt-2 divide-y divide-[var(--mx-line)]">
             {moves.map((move) => (
               <li key={move.id} className="py-2 text-sm">
                 <div className="flex items-baseline justify-between gap-3">
                   <div className="font-medium">{move.direction === "in" ? "Вход" : "Изход"} · {move.item_name}</div>
                   <div className="whitespace-nowrap">{move.direction === "in" ? "+" : "−"}{move.quantity} {move.unit}</div>
                 </div>
-                <div className="text-xs text-black/50">
+                <div className="text-xs mx-muted">
                   {[bgDate(move.created_at), move.who, move.field_name, move.invoice ? `фактура ${move.invoice}` : "", move.unit_price != null ? `${move.unit_price} / ${move.unit}` : ""].filter(Boolean).join(" · ")}
                 </div>
               </li>
