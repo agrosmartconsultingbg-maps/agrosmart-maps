@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Item = {
@@ -45,12 +45,22 @@ const STOCK_BOXES = [
   { kind: "Семе", title: "Семена" },
 ] as const;
 
-function StockBox({ title, rows }: { title: string; rows: Item[] }) {
+function StockBox({
+  title,
+  rows,
+  onEdit,
+  onDelete,
+}: {
+  title: string;
+  rows: Item[];
+  onEdit: (item: Item) => void;
+  onDelete: (item: Item) => void;
+}) {
   return (
     <section className="rounded-lg border border-black/10 bg-white/80">
       <h3 className="border-b border-black/10 px-3 py-2 text-sm font-medium">{title}</h3>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <table className="w-full min-w-[860px] text-left text-sm">
           <thead className="text-xs text-black/50">
             <tr>
               <th className="px-3 py-2 font-medium">Име</th>
@@ -60,12 +70,13 @@ function StockBox({ title, rows }: { title: string; rows: Item[] }) {
               <th className="px-3 py-2 font-medium">Фактура</th>
               <th className="px-3 py-2 font-medium">Партида</th>
               <th className="px-3 py-2 font-medium">Срок</th>
+              <th className="px-3 py-2 font-medium" />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td className="px-3 py-3 text-black/40" colSpan={7}>Няма заприходени.</td>
+                <td className="px-3 py-3 text-black/40" colSpan={8}>Няма заприходени.</td>
               </tr>
             ) : rows.map((item) => (
               <tr key={item.id} className="border-t border-black/5">
@@ -76,6 +87,10 @@ function StockBox({ title, rows }: { title: string; rows: Item[] }) {
                 <td className="px-3 py-2">{cell(item.invoice)}</td>
                 <td className="px-3 py-2">{cell(item.lot)}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{item.expires_on ? bgDate(item.expires_on) : "—"}</td>
+                <td className="px-3 py-2 whitespace-nowrap">
+                  <button className="mr-1 px-2 py-1 text-xs" type="button" onClick={() => onEdit(item)}>Промени</button>
+                  <button className="px-2 py-1 text-xs text-red-700" type="button" onClick={() => onDelete(item)}>Изтрий</button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -91,6 +106,12 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Item | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (editing) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [editing]);
 
   async function load() {
     const supabase = getSupabaseBrowserClient();
@@ -137,6 +158,48 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
     await load();
   }
 
+  async function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    const form = event.currentTarget;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const values = new FormData(form);
+    const price = String(values.get("price") ?? "").trim();
+    setBusy(true);
+    setError("");
+    setDone("");
+    const { error: saveError } = await supabase.rpc("update_stock", {
+      p_id: editing.id,
+      p_name: String(values.get("name") ?? ""),
+      p_kind: String(values.get("kind") ?? editing.kind),
+      p_unit: String(values.get("unit") ?? editing.unit),
+      p_quantity: Number(values.get("quantity") ?? 0),
+      p_lot: String(values.get("lot") ?? ""),
+      p_expires: String(values.get("expires") ?? "") || null,
+      p_price: price ? Number(price) : null,
+      p_invoice: String(values.get("invoice") ?? ""),
+    });
+    setBusy(false);
+    if (saveError) { setError(saveError.message); return; }
+    setEditing(null);
+    setDone("Наличността е променена.");
+    await load();
+  }
+
+  async function removeItem(item: Item) {
+    if (!confirm(`Да изтрия ${item.name} от склада?`)) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setError("");
+    setDone("");
+    const { error: saveError } = await supabase.rpc("delete_stock", { p_id: item.id });
+    if (saveError) { setError(saveError.message); return; }
+    if (editing?.id === item.id) setEditing(null);
+    setDone("Изтрито от склада.");
+    await load();
+  }
+
   return (
     <div className="fixed inset-0 z-[720] overflow-auto bg-[#f4f0e8]">
       <div className="sticky top-0 z-10 flex items-center justify-between bg-[#234237] px-3 py-3 text-white" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
@@ -147,28 +210,37 @@ export function WarehousePanel({ clientId, onClose }: { clientId: string; onClos
       <div className="mx-auto max-w-5xl space-y-4 p-4">
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {done ? <p className="text-sm text-[#234237]">{done}</p> : null}
-        <form className="grid gap-2 rounded-lg border border-black/10 bg-white/80 p-3 sm:grid-cols-2" onSubmit={receive}>
-          <h3 className="sm:col-span-2 text-sm">Заприхождане</h3>
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="name" placeholder="Име, напр. Раундъп" required />
-          <select className="rounded border border-black/10 px-2 py-2 text-sm" name="kind" defaultValue="Препарат">
+        <form key={editing?.id ?? "new"} ref={formRef} className="grid gap-2 rounded-lg border border-black/10 bg-white/80 p-3 sm:grid-cols-2" onSubmit={editing ? saveEdit : receive}>
+          <h3 className="sm:col-span-2 text-sm">{editing ? `Промяна · ${editing.name}` : "Заприхождане"}</h3>
+          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="name" placeholder="Име, напр. Раундъп" defaultValue={editing?.name ?? ""} required />
+          <select className="rounded border border-black/10 px-2 py-2 text-sm" name="kind" defaultValue={editing?.kind ?? "Препарат"}>
             <option>Препарат</option>
             <option>Тор</option>
             <option>Семе</option>
           </select>
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="quantity" type="number" min="0.001" step="0.001" placeholder="Количество" required />
-          <select className="rounded border border-black/10 px-2 py-2 text-sm" name="unit" defaultValue="л">
+          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="quantity" type="number" min="0" step="0.001" placeholder="Количество" defaultValue={editing ? String(editing.quantity) : ""} required />
+          <select className="rounded border border-black/10 px-2 py-2 text-sm" name="unit" defaultValue={editing?.unit ?? "л"}>
             <option value="л">л</option>
             <option value="кг">кг</option>
             <option value="бр">бр</option>
           </select>
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="price" type="number" min="0" step="0.01" placeholder="Цена за единица, по желание" />
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="invoice" placeholder="Фактура №" />
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="lot" placeholder="Партида" />
-          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="expires" type="date" />
-          <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white sm:col-span-2" disabled={busy}>{busy ? "Записвам..." : "Заприходи"}</button>
+          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="price" type="number" min="0" step="0.01" placeholder="Цена за единица, по желание" defaultValue={editing?.unit_price ?? ""} />
+          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="invoice" placeholder="Фактура №" defaultValue={editing?.invoice ?? ""} />
+          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="lot" placeholder="Партида" defaultValue={editing?.lot ?? ""} />
+          <input className="rounded border border-black/10 px-2 py-2 text-sm" name="expires" type="date" defaultValue={editing?.expires_on ? editing.expires_on.slice(0, 10) : ""} />
+          <div className="flex gap-2 sm:col-span-2">
+            <button className="rounded bg-[#234237] px-3 py-2 text-sm text-white" disabled={busy}>{busy ? "Записвам..." : editing ? "Запази" : "Заприходи"}</button>
+            {editing ? <button className="px-3 py-2 text-sm" type="button" onClick={() => setEditing(null)}>Откажи</button> : null}
+          </div>
         </form>
         {STOCK_BOXES.map((box) => (
-          <StockBox key={box.kind} title={box.title} rows={items.filter((item) => item.kind === box.kind)} />
+          <StockBox
+            key={box.kind}
+            title={box.title}
+            rows={items.filter((item) => item.kind === box.kind)}
+            onEdit={setEditing}
+            onDelete={(item) => void removeItem(item)}
+          />
         ))}
         <section className="rounded-lg border border-black/10 bg-white/80 p-3">
           <h3 className="text-sm">Движения</h3>

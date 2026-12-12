@@ -308,14 +308,125 @@ begin
 end;
 $$;
 
+create or replace function public.update_stock(
+  p_id uuid,
+  p_name text,
+  p_kind text,
+  p_unit text,
+  p_quantity numeric,
+  p_lot text default '',
+  p_expires date default null,
+  p_price numeric default null,
+  p_invoice text default ''
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_item public.stock_items%rowtype;
+  v_name text := nullif(btrim(p_name), '');
+  v_delta numeric;
+  v_move uuid;
+begin
+  select * into v_item from public.stock_items where id = p_id;
+  if v_item.id is null then
+    raise exception 'Няма такъв артикул.';
+  end if;
+  if auth.uid() is null or not public.can_stock(v_item.client_id) then
+    raise exception 'Нямаш достъп до склада.';
+  end if;
+  if v_name is null then
+    raise exception 'Напиши име.';
+  end if;
+  if p_quantity is null or p_quantity < 0 then
+    raise exception 'Количеството не може да е под 0.';
+  end if;
+  if p_kind not in ('Препарат', 'Тор', 'Семе') then
+    raise exception 'Видът е препарат, тор или семе.';
+  end if;
+  if p_unit not in ('л', 'кг', 'бр') then
+    raise exception 'Мярката е л, кг или бр.';
+  end if;
+  if exists (
+    select 1 from public.stock_items
+    where client_id = v_item.client_id
+      and id <> p_id
+      and lower(name) = lower(v_name)
+      and unit = p_unit
+      and kind = p_kind
+  ) then
+    raise exception 'Вече има такъв артикул в склада.';
+  end if;
+
+  update public.stock_items
+  set name = v_name,
+      kind = p_kind,
+      unit = p_unit,
+      quantity = p_quantity,
+      lot = nullif(btrim(p_lot), ''),
+      expires_on = p_expires
+  where id = p_id;
+
+  v_delta := p_quantity - v_item.quantity;
+  if v_delta > 0 then
+    insert into public.stock_moves (item_id, client_id, direction, quantity, unit_price, invoice, note, created_by)
+    values (p_id, v_item.client_id, 'in', v_delta, p_price, nullif(btrim(p_invoice), ''), 'Корекция', auth.uid());
+  elsif v_delta < 0 then
+    insert into public.stock_moves (item_id, client_id, direction, quantity, unit_price, invoice, note, created_by)
+    values (p_id, v_item.client_id, 'out', -v_delta, p_price, nullif(btrim(p_invoice), ''), 'Корекция', auth.uid());
+  end if;
+
+  select m.id into v_move
+  from public.stock_moves m
+  where m.item_id = p_id and m.direction = 'in'
+  order by m.created_at desc
+  limit 1;
+  if v_move is not null then
+    update public.stock_moves
+    set unit_price = p_price,
+        invoice = nullif(btrim(p_invoice), '')
+    where id = v_move;
+  end if;
+end;
+$$;
+
+create or replace function public.delete_stock(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_client uuid;
+begin
+  select client_id into v_client from public.stock_items where id = p_id;
+  if v_client is null then
+    return;
+  end if;
+  if auth.uid() is null or not public.can_stock(v_client) then
+    raise exception 'Нямаш достъп до склада.';
+  end if;
+  if exists (select 1 from public.treatments t where t.stock_item_id = p_id) then
+    raise exception 'Има обработки с този артикул. Първо ги изтрий, или промени количеството.';
+  end if;
+  delete from public.stock_items where id = p_id;
+end;
+$$;
+
 revoke all on function public.list_stock(uuid) from public;
 revoke all on function public.list_stock_moves(uuid) from public;
 revoke all on function public.receive_stock(uuid, text, text, text, numeric, text, date, numeric, text) from public;
 revoke all on function public.add_treatment_from_stock(uuid, uuid, numeric, numeric, text, text, date, text, text, text, text, text, numeric, integer, numeric) from public;
 revoke all on function public.delete_treatment_stock(uuid) from public;
+revoke all on function public.update_stock(uuid, text, text, text, numeric, text, date, numeric, text) from public;
+revoke all on function public.delete_stock(uuid) from public;
 
 grant execute on function public.list_stock(uuid) to authenticated;
 grant execute on function public.list_stock_moves(uuid) to authenticated;
 grant execute on function public.receive_stock(uuid, text, text, text, numeric, text, date, numeric, text) to authenticated;
 grant execute on function public.add_treatment_from_stock(uuid, uuid, numeric, numeric, text, text, date, text, text, text, text, text, numeric, integer, numeric) to authenticated;
 grant execute on function public.delete_treatment_stock(uuid) to authenticated;
+grant execute on function public.update_stock(uuid, text, text, text, numeric, text, date, numeric, text) to authenticated;
+grant execute on function public.delete_stock(uuid) to authenticated;

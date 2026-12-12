@@ -143,6 +143,27 @@ begin
 end;
 $$;
 
+create or replace function public.remove_plan_block(p_plan_id uuid, p_field_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_client uuid;
+begin
+  select client_id into v_client from public.plans where id = p_plan_id;
+  if v_client is null then
+    raise exception 'Няма такъв план.';
+  end if;
+  if auth.uid() is null or not public.can_stock(v_client) then
+    raise exception 'Нямаш достъп.';
+  end if;
+  delete from public.plan_blocks
+  where plan_id = p_plan_id and field_id = p_field_id;
+end;
+$$;
+
 drop function if exists public.list_plans(uuid, text);
 
 create function public.list_plans(p_client_id uuid, p_season text)
@@ -168,15 +189,21 @@ as $$
            jsonb_agg(
              jsonb_build_object(
                'field_id', blocks.field_id,
+               'name', blocks.name,
+               'local_name', blocks.local_name,
                'area_dka', round(blocks.area, 2),
                'done_dka', round(least(blocks.area, blocks.used), 2)
              )
+             order by blocks.label
            ) filter (where blocks.field_id is not null),
            '[]'::jsonb
          ) as blocks
   from public.plans p
   left join lateral (
     select f.id as field_id,
+           f.name,
+           f.local_name,
+           coalesce(nullif(btrim(f.local_name), ''), f.name, '') as label,
            coalesce(f.area_dka, 0) as area,
            coalesce((
              select sum(coalesce(t.area_dka, f.area_dka, 0))
@@ -204,8 +231,10 @@ $$;
 revoke all on function public.create_plan(uuid, text, text, uuid, uuid[]) from public;
 revoke all on function public.delete_plan(uuid) from public;
 revoke all on function public.add_plan_block(uuid, uuid) from public;
+revoke all on function public.remove_plan_block(uuid, uuid) from public;
 revoke all on function public.list_plans(uuid, text) from public;
 grant execute on function public.create_plan(uuid, text, text, uuid, uuid[]) to authenticated;
 grant execute on function public.delete_plan(uuid) to authenticated;
 grant execute on function public.add_plan_block(uuid, uuid) to authenticated;
+grant execute on function public.remove_plan_block(uuid, uuid) to authenticated;
 grant execute on function public.list_plans(uuid, text) to authenticated;

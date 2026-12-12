@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { PlanProgress } from "@/components/plan-bar";
+import { fieldProgress, type PlanProgress } from "@/components/plan-bar";
 
 const MENU = [
   { name: "Почвообработка", items: ["Оран", "Дискуване", "Култивиране", "Фрезоване", "Валиране", "Брануване", "Окопаване", "Сеитба"] },
@@ -112,6 +112,23 @@ export function PlanPanel({
     onSaved();
   }
 
+  async function dropBlock(planId: string, fieldId: string) {
+    if (!confirm("Да махна тази нива от плана?")) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setError("");
+    const { error: saveError } = await supabase.rpc("remove_plan_block", { p_plan_id: planId, p_field_id: fieldId });
+    if (saveError) { setError(saveError.message); return; }
+    onSaved();
+  }
+
+  function blockName(fieldId: string, storedName?: string | null, localName?: string | null) {
+    const known = blocks.find((block) => block.id === fieldId);
+    if (known) return known.name;
+    const written = (localName || storedName || "").trim();
+    return written || "Нива";
+  }
+
   return (
     <div className="fixed inset-0 z-[720] overflow-auto bg-[#f4f0e8]">
       <div className="sticky top-0 z-10 flex items-center justify-between bg-[#234237] px-3 py-3 text-white" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
@@ -167,10 +184,35 @@ export function PlanPanel({
           <ul className="mt-2 divide-y divide-black/5">
             {plans.map((plan) => {
               const kind = plan.operation_type.split(" · ").pop() || plan.operation_type;
+              const title = plan.product ? `${kind} · ${plan.product}` : plan.operation_type;
+              const rows = plan.blocks ?? [];
               return (
-                <li key={plan.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                  <span>{plan.product ? `${kind} · ${plan.product}` : plan.operation_type} · {plan.planned_dka} дка</span>
-                  <button className="text-xs text-red-700" type="button" onClick={() => void remove(plan.id)}>Махни</button>
+                <li key={plan.id} className="py-2 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-medium">{title} · {plan.planned_dka} дка</span>
+                    <button className="shrink-0 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void remove(plan.id)}>Махни плана</button>
+                  </div>
+                  {rows.length === 0 ? <p className="mt-1 text-xs text-black/50">Няма добавени ниви.</p> : (
+                    <ul className="mt-1 divide-y divide-black/5">
+                      {rows.map((block) => {
+                        const step = fieldProgress(block);
+                        const area = Number(block.area_dka) || 0;
+                        return (
+                          <li key={block.field_id} className="flex items-center justify-between gap-2 py-1.5">
+                            <span className="min-w-0">
+                              <span className="block truncate">{blockName(block.field_id, block.name, block.local_name)} · {area} дка</span>
+                              <span className="block text-xs">
+                                <span className="text-green-700">{step.done} дка · {step.donePct}%</span>
+                                {" · "}
+                                <span className="text-red-700">остават {step.remain} дка · {step.remainPct}%</span>
+                              </span>
+                            </span>
+                            <button className="shrink-0 px-2 py-1 text-xs text-red-700" type="button" onClick={() => void dropBlock(plan.id, block.field_id)}>Махни</button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </li>
               );
             })}

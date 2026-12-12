@@ -2,6 +2,8 @@ export type PlanBlock = {
   field_id: string;
   area_dka: number | string;
   done_dka: number | string;
+  name?: string | null;
+  local_name?: string | null;
 };
 
 export type PlanProgress = {
