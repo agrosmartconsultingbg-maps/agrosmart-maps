@@ -579,7 +579,7 @@ export default function AdminPage() {
           </div>
           <div className="grid h-[calc(100dvh-11rem)] min-h-[32rem] gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_22rem]">
             <div className="min-h-0 max-h-80 overflow-hidden xl:max-h-none">
-              <FieldList data={filtered} selectedId={selectedBlock?.id} onSelect={setSelectedBlock} />
+              <FieldList data={filtered} crop={crop} selectedId={selectedBlock?.id} onSelect={setSelectedBlock} />
             </div>
             <div className="min-h-0">
               {!mobile ? <FieldMap data={filtered} highlightId={selectedBlock?.id} clientId={selectedId} onSelect={setSelectedBlock} onChanged={() => void loadFields(selectedId)} /> : <div className="h-full" />}

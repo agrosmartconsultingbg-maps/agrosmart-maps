@@ -356,7 +356,7 @@ export default function MapPage() {
           <div className="h-full w-[min(20rem,100vw)] overflow-auto bg-white" onClick={(event) => event.stopPropagation()}>
             <div className="sticky top-0 z-10 bg-[#e8b923] text-white">
               <div className="flex items-center justify-between px-3 py-3">
-                <h2>Ниви</h2>
+                <h2>{crop ? `Ниви: ${crop}` : "Ниви"}</h2>
                 <button type="button" onClick={() => setMenu(false)}>✕</button>
               </div>
               <div className="flex">
@@ -462,7 +462,7 @@ export default function MapPage() {
         />
         <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_22rem]">
           <div className="min-h-0 max-h-80 overflow-hidden xl:max-h-none">
-            <FieldList data={filtered} selectedId={selected?.id} onSelect={setSelected} />
+            <FieldList data={filtered} crop={crop} selectedId={selected?.id} onSelect={setSelected} />
           </div>
           <div className="min-h-[28rem] xl:min-h-0">
             {!mobile ? <FieldMap data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={setSelected} onChanged={() => void loadFields()} /> : <div className="h-full" />}

@@ -4,11 +4,11 @@ function shown(feature: GeoJSON.Feature) {
   return String(feature.properties?.local_name || feature.properties?.block_name || "");
 }
 
-export function FieldList({ data, selectedId, onSelect }: { data: GeoJSON.FeatureCollection; selectedId?: string; onSelect: (field: Hit) => void }) {
+export function FieldList({ data, selectedId, crop, onSelect }: { data: GeoJSON.FeatureCollection; selectedId?: string; crop?: string; onSelect: (field: Hit) => void }) {
   const rows = [...data.features].sort((left, right) => shown(left).localeCompare(shown(right), "bg"));
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-black/10 bg-white/70">
-      <h2 className="shrink-0 border-b border-black/10 px-3 py-2 text-sm">Ниви · {rows.length}</h2>
+      <h2 className="shrink-0 border-b border-black/10 px-3 py-2 text-sm">{crop ? `Ниви: ${crop}` : "Ниви"} · {rows.length}</h2>
       {rows.length === 0 ? <p className="p-3 text-sm text-black/50">Няма ниви за този филтър.</p> : null}
       <ul className="min-h-0 flex-1 divide-y divide-black/5 overflow-auto">
         {rows.map((feature) => {
