@@ -218,10 +218,9 @@ function operationIcon(operation: string): LucideIcon {
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="mx-card p-3">
-      <dt className="text-xs font-medium mx-muted">{label}</dt>
-      <dd className="mt-1 truncate text-sm font-semibold">{value}</dd>
-      {hint ? <dd className="mt-0.5 line-clamp-2 text-xs mx-muted">{hint}</dd> : null}
+    <div className="mx-card min-w-0 px-1 py-1 text-center" title={hint ? `${label}: ${value} · ${hint}` : `${label}: ${value}`}>
+      <dt className="truncate text-[9px] font-medium leading-none mx-muted">{label}</dt>
+      <dd className="mt-0.5 truncate text-[11px] font-semibold leading-tight">{value}</dd>
     </div>
   );
 }
@@ -1090,7 +1089,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
         </button>
       </header>
 
-      <nav role="tablist" aria-label="Раздели на нивата" className="grid shrink-0 grid-cols-2 border-y border-[var(--mx-line)] px-2">
+      <nav role="tablist" aria-label="Раздели на нивата" className="flex shrink-0 gap-1 border-b border-[var(--mx-line)] px-2 py-1">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -1099,7 +1098,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
             role="tab"
             aria-selected={tab === item.id}
             aria-controls={`inspector-panel-${item.id}`}
-            className="mx-tab"
+            className={`mx-btn px-3 py-1 text-xs ${tab === item.id ? "mx-btn-primary" : ""}`}
             onClick={() => setTab(item.id)}
           >
             {item.label}
@@ -1107,7 +1106,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
         ))}
       </nav>
 
-      <div id={`inspector-panel-${tab}`} role="tabpanel" aria-labelledby={`inspector-tab-${tab}`} className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+      <div id={`inspector-panel-${tab}`} role="tabpanel" aria-labelledby={`inspector-tab-${tab}`} className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
         {error ? <p role="alert" className="mx-note mx-note-danger">{error}</p> : null}
         {done ? <p role="status" className="mx-note">{done}</p> : null}
         {harvestAfter ? (
@@ -1143,7 +1142,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
         {tab === "overview" ? (
           <>
-            <dl className="grid grid-cols-2 gap-2">
+            <dl className="grid grid-cols-6 gap-1">
               <Metric label="Площ" value={areaDka != null ? `${areaDka} дка` : "Няма"} />
               <Metric label="Култура" value={crop || "Няма"} hint={variety || undefined} />
               <Metric label="Сеитба" value={sowingDate ? bgDate(sowingDate) : "Няма"} />
