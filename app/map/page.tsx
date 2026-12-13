@@ -579,13 +579,13 @@ export default function MapPage() {
           </div>
         </aside>
 
-        <section className="mx-glass absolute bottom-0 right-0 top-0 z-[500] flex w-[25rem] min-h-0 flex-col overflow-hidden rounded-2xl">
+        <section className="mx-glass absolute bottom-0 right-0 top-0 z-[500] flex w-[25rem] min-h-0 flex-col overflow-hidden rounded-2xl p-3">
           {selected ? (
             <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={siblings} onClose={closeSelection} onSaved={refreshAfterSave} />
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--mx-line)] bg-[var(--mx-card)] text-[var(--mx-ink)]">
               <h2 className="shrink-0 border-b border-[var(--mx-line)] px-4 py-3 text-sm font-semibold tracking-tight">Записи за стопанството</h2>
-              <div className="min-h-0 flex-1 overflow-auto p-3">
+              <div className="min-h-0 flex-1 overflow-auto px-2 py-2">
                 <ActivityList groups={groups} total={activity.length} onOpen={openRecord} />
               </div>
             </div>

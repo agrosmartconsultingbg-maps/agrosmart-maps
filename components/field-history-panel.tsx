@@ -218,8 +218,8 @@ function operationIcon(operation: string): LucideIcon {
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="min-w-0 rounded-lg border border-[var(--mx-line)] bg-[var(--mx-card)] px-3 py-2">
-      <dt className="truncate text-xs font-medium text-[var(--mx-muted)]">{label}</dt>
+    <div className="min-w-0 bg-[var(--mx-card)] px-3 py-2.5">
+      <dt className="text-xs font-medium text-[var(--mx-muted)]">{label}</dt>
       <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums tracking-tight">{value}</dd>
       {hint ? <dd className="mt-0.5 truncate text-xs text-[var(--mx-muted)]">{hint}</dd> : null}
     </div>
@@ -239,8 +239,8 @@ function EntryFooter({ who, onEdit, onDelete }: { who: string | null; onEdit?: (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
       <span className="text-xs mx-muted">{who || "Без име"}</span>
       <div className="flex gap-1.5">
-        {onEdit ? <button className="mx-btn mx-btn-quiet" type="button" onClick={onEdit}>Промени</button> : null}
-        <button className="mx-btn mx-btn-danger" type="button" onClick={onDelete}>Изтрий</button>
+        {onEdit ? <button className="mx-tool" type="button" onClick={onEdit}>Промени</button> : null}
+        <button className="mx-tool mx-tool-danger" type="button" onClick={onDelete}>Изтрий</button>
       </div>
     </div>
   );
@@ -989,8 +989,8 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           ) : (
             <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
               <span className="text-sm">{[bgDate(item.treatment_date), item.operation_type, treatmentLine(item), item.who || "Без име"].filter(Boolean).join(" · ")}</span>
-              <button className="mx-btn mx-btn-quiet shrink-0 text-xs" type="button" onClick={() => setEditing(item.id)}>Промени</button>
-              <button className="mx-btn mx-btn-danger shrink-0 text-xs" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
+              <button className="mx-tool shrink-0" type="button" onClick={() => setEditing(item.id)}>Промени</button>
+              <button className="mx-tool mx-tool-danger shrink-0" type="button" onClick={() => void removeTreatment(item.id)}>Изтрий</button>
             </div>
           )}
         </article>
@@ -1062,7 +1062,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           <p className="mt-1 mx-muted">{values}</p>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             {item.pdf_path && docs[item.pdf_path] ? <a className="text-xs font-medium underline" href={docs[item.pdf_path]} target="_blank" rel="noreferrer">PDF</a> : <span />}
-            <button className="mx-btn mx-btn-danger" type="button" onClick={() => void removeSoil(item.id)}>Изтрий</button>
+            <button className="mx-tool mx-tool-danger" type="button" onClick={() => void removeSoil(item.id)}>Изтрий</button>
           </div>
         </article>
       </li>
@@ -1070,44 +1070,47 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
   }
 
   return (
-    <aside className="flex min-h-0 flex-1 flex-col">
-      <header className="shrink-0 space-y-3 border-b border-[var(--mx-line)] px-4 py-3">
-        <div className="flex items-center gap-2">
+    <aside className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--mx-line)] bg-[var(--mx-card)] text-[var(--mx-ink)]">
+      <header className="shrink-0 border-b border-[var(--mx-line)] px-4 py-3">
+        <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold tracking-tight">{localName || name}</h2>
-            {localName ? <p className="truncate text-xs text-[var(--mx-muted)]">от файла: {name}</p> : null}
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="truncate text-sm font-semibold tracking-tight">{localName || name}</h2>
+              <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--mx-muted)]">{areaDka != null ? `${areaDka} дка` : "Без площ"}</span>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-[var(--mx-muted)]">
+              {crop || "Без култура"}
+              {localName ? ` · от файла: ${name}` : ""}
+            </p>
           </div>
-          <span className="mx-badge shrink-0">{areaDka != null ? `${areaDka} дка` : "Без площ"}</span>
-          <button className="mx-btn mx-btn-quiet mx-btn-icon hidden lg:grid" type="button" aria-label="Затвори" title="Затвори" onClick={onClose}>
+          <button className="mx-btn mx-btn-quiet hidden h-8 w-8 min-h-0 shrink-0 place-items-center rounded-lg p-0 lg:grid" type="button" aria-label="Затвори" title="Затвори" onClick={onClose}>
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        <input className="mx-input text-sm" placeholder="Име на нивата" aria-label="Име на нивата" value={localName} onChange={(e) => setLocalName(e.target.value)} onBlur={() => void saveLocalName()} onKeyDown={commitMeta} />
-        <div className="flex items-center gap-2">
-          <span className="mx-badge mx-badge-accent min-w-0 truncate">{crop || "Без култура"}</span>
-          <button className="mx-btn mx-btn-primary ml-auto" type="button" onClick={() => openComposer("operation")}>
-            <Plus className="h-4 w-4" aria-hidden />
-            Въведи операция
+        <input className="mx-input mt-3 h-9 min-h-0 py-1 text-sm" placeholder="Име на нивата" aria-label="Име на нивата" value={localName} onChange={(e) => setLocalName(e.target.value)} onBlur={() => void saveLocalName()} onKeyDown={commitMeta} />
+        <div className="mt-2 flex items-center gap-2">
+          <nav role="tablist" aria-label="Раздели на нивата" className="flex min-w-0 items-center gap-1.5">
+            {TABS.map((item) => (
+              <button
+                key={item.id}
+                id={`inspector-tab-${item.id}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                aria-controls={`inspector-panel-${item.id}`}
+                className={tab === item.id ? "mx-tool mx-tool-primary" : "mx-tool"}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+          <button className="mx-tool mx-tool-primary ml-auto" type="button" onClick={() => openComposer("operation")}>
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+            Операция
           </button>
         </div>
       </header>
-
-      <nav role="tablist" aria-label="Раздели на нивата" className="grid shrink-0 grid-cols-2 border-b border-[var(--mx-line)] px-2">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            id={`inspector-tab-${item.id}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            aria-controls={`inspector-panel-${item.id}`}
-            className="mx-tab"
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
 
       <div id={`inspector-panel-${tab}`} role="tabpanel" aria-labelledby={`inspector-tab-${tab}`} className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
         {error ? <p role="alert" className="mx-note mx-note-danger">{error}</p> : null}
@@ -1145,7 +1148,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
         {tab === "overview" ? (
           <>
-            <dl className="grid grid-cols-2 gap-2">
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--mx-line)] bg-[var(--mx-line)]">
               <Metric label="Площ" value={areaDka != null ? `${areaDka} дка` : "Няма"} />
               <Metric label="Култура" value={crop || "Няма"} hint={variety || undefined} />
               <Metric label="Сеитба" value={sowingDate ? bgDate(sowingDate) : "Няма"} />
