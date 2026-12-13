@@ -1123,6 +1123,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
               <button className="mx-btn mx-btn-quiet" type="button" onClick={() => setComposer(null)}>Откажи</button>
             </div>
             {treatmentForm()}
+            <button className="mx-btn mx-btn-primary w-full" type="submit" disabled={busy}>Запиши</button>
           </form>
         ) : null}
 
@@ -1172,7 +1173,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
             <details className="mx-disclosure">
               <summary>Нива: име, цвят, култура</summary>
               <div className="space-y-3 pb-3">
-                <form className="flex gap-2" onSubmit={saveLocalName}>
+                <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void saveLocalName(); }}>
                   <input className="mx-input" aria-label="Име на нивата" placeholder="Твое име" value={localName} onChange={(event) => setLocalName(event.target.value)} />
                   <button className="mx-btn mx-btn-primary" disabled={busy}>Запиши</button>
                 </form>
