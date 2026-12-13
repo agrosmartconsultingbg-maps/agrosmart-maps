@@ -33,9 +33,9 @@ export function FieldFilters({ query, crop, year, crops, years, onQuery, onCrop,
       </div>
       {hideActions ? null : (
         <div className="flex flex-wrap gap-2">
-          <button className="mx-btn mx-btn-quiet px-2 text-xs" type="button" onClick={onNewYear}>Нова година</button>
-          <button className="mx-btn mx-btn-quiet px-2 text-xs" type="button" onClick={onExportYear} disabled={!year}>Годината</button>
-          <button className="mx-btn mx-btn-danger px-2 text-xs" type="button" onClick={onDeleteYear} disabled={!year}>Изтрий година</button>
+          <button className="mx-tool" type="button" onClick={onNewYear}>Нова година</button>
+          <button className="mx-tool" type="button" onClick={onExportYear} disabled={!year}>Годината</button>
+          <button className="mx-tool mx-tool-danger" type="button" onClick={onDeleteYear} disabled={!year}>Изтрий година</button>
         </div>
       )}
     </div>
