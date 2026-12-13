@@ -21,7 +21,7 @@ export function FieldList({ data, selectedId, crop, plan, progress, onSelect, on
   const title = fieldsTitle(crop, plan);
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--mx-line)] bg-[var(--mx-card)] text-[var(--mx-ink)]">
-      <h2 className="shrink-0 border-b border-[var(--mx-line)] px-3 py-2 text-sm font-semibold">{title} · {rows.length}</h2>
+      <h2 className="shrink-0 border-b border-[var(--mx-line)] px-4 py-3 text-sm font-semibold tracking-tight">{title} · {rows.length}</h2>
       {rows.length === 0 ? <p className="p-4 text-sm text-[var(--mx-muted)]">Няма ниви за този филтър.</p> : null}
       <ul className="min-h-0 flex-1 divide-y divide-[var(--mx-line)] overflow-auto">
         {rows.map((feature) => {
@@ -33,25 +33,29 @@ export function FieldList({ data, selectedId, crop, plan, progress, onSelect, on
           const step = progress?.[id];
           const selectedRow = selectedId === id;
           return (
-            <li key={id || file} className="flex items-start">
+            <li key={id || file} className="flex items-stretch">
               <button
                 type="button"
                 aria-current={selectedRow ? "true" : undefined}
-                className={`flex min-w-0 flex-1 items-center gap-3 border-0 px-3 py-1.5 text-left text-sm transition-colors hover:bg-[var(--mx-muted-surface)] ${selectedRow ? "bg-[color-mix(in_srgb,var(--mx-accent)_14%,transparent)]" : ""}`}
+                className={`flex min-w-0 flex-1 items-center gap-3 border-0 px-4 py-2.5 text-left text-sm transition-colors duration-150 hover:bg-[var(--mx-muted-surface)] ${selectedRow ? "bg-[color-mix(in_srgb,var(--mx-accent)_12%,transparent)]" : ""}`}
                 onClick={() => onSelect({ id, name: file, areaDka: area == null || area === "" ? null : Number(area) })}
               >
                 <FieldSwatch color={String(feature.properties?.color || "")} />
-                <span className="min-w-0 flex-1 truncate text-sm">
-                  <span className="font-semibold">{local || file}</span>
-                  <span className="ml-1 text-xs text-[var(--mx-muted)]">{cropName}</span>
-                  {step ? <span className="ml-1 text-xs text-[var(--mx-muted)] tabular-nums">· {step.donePct}%</span> : null}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-semibold tracking-tight">{local || file}</span>
+                    {onRemove ? null : <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--mx-muted)]">{area ?? ""} дка</span>}
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs text-[var(--mx-muted)]">
+                    {cropName}
+                    {step ? <span className="tabular-nums"> · {step.donePct}%</span> : null}
+                  </span>
                 </span>
-                {onRemove ? null : <span className="shrink-0 text-xs font-medium tabular-nums">{area ?? ""} дка</span>}
               </button>
               {onRemove ? (
-                <div className="flex shrink-0 flex-col items-end px-2 py-1">
-                  <button className="grid h-5 w-5 place-items-center text-sm leading-none text-black/40 hover:text-red-700" type="button" title="Махни от плана" onClick={() => onRemove(id)}>✕</button>
-                  <span className="text-sm text-black/70">{area ?? ""} дка</span>
+                <div className="flex shrink-0 items-center gap-1 pr-2">
+                  <span className="text-xs tabular-nums text-[var(--mx-muted)]">{area ?? ""} дка</span>
+                  <button className="grid h-7 w-7 place-items-center rounded-lg text-sm text-[var(--mx-muted)] transition-colors hover:bg-[var(--mx-muted-surface)] hover:text-red-700" type="button" title="Махни от плана" onClick={() => onRemove(id)}>✕</button>
                 </div>
               ) : null}
             </li>

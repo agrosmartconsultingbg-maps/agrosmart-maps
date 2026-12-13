@@ -570,7 +570,7 @@ export default function MapPage() {
             {!mobile ? <FieldMap floating data={filtered} highlightId={selected?.id} clientId={clientId} onSelect={onMapSelect} onChanged={() => void loadFields()} /> : null}
           </div>
 
-        <aside className="mx-glass absolute bottom-0 left-0 top-0 z-[500] flex w-80 flex-col gap-2 overflow-hidden rounded-2xl p-2">
+        <aside className="mx-glass absolute bottom-0 left-0 top-0 z-[500] flex w-80 flex-col gap-3 overflow-hidden rounded-2xl p-3">
           {error ? <p role="alert" className="text-sm text-[var(--mx-danger)]">{error}</p> : null}
           {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
           <FieldFilters {...filterProps} />
@@ -584,8 +584,8 @@ export default function MapPage() {
             <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={siblings} onClose={closeSelection} onSaved={refreshAfterSave} />
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
-              <h2 className="shrink-0 border-b border-[var(--mx-line)] px-4 py-3 text-sm font-semibold">Записи за стопанството</h2>
-              <div className="min-h-0 flex-1 overflow-auto p-4">
+              <h2 className="shrink-0 border-b border-[var(--mx-line)] px-4 py-3 text-sm font-semibold tracking-tight">Записи за стопанството</h2>
+              <div className="min-h-0 flex-1 overflow-auto p-3">
                 <ActivityList groups={groups} total={activity.length} onOpen={openRecord} />
               </div>
             </div>

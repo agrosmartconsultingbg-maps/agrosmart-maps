@@ -218,9 +218,10 @@ function operationIcon(operation: string): LucideIcon {
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="mx-card min-w-0 px-1 py-1 text-center" title={hint ? `${label}: ${value} · ${hint}` : `${label}: ${value}`}>
-      <dt className="truncate text-[9px] font-medium leading-none mx-muted">{label}</dt>
-      <dd className="mt-0.5 truncate text-[11px] font-semibold leading-tight">{value}</dd>
+    <div className="min-w-0 rounded-lg border border-[var(--mx-line)] bg-[var(--mx-card)] px-3 py-2">
+      <dt className="truncate text-xs font-medium text-[var(--mx-muted)]">{label}</dt>
+      <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums tracking-tight">{value}</dd>
+      {hint ? <dd className="mt-0.5 truncate text-xs text-[var(--mx-muted)]">{hint}</dd> : null}
     </div>
   );
 }
@@ -1070,26 +1071,28 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
   return (
     <aside className="flex min-h-0 flex-1 flex-col">
-      <header className="shrink-0 space-y-2 px-4 pb-3 pt-3">
+      <header className="shrink-0 space-y-3 border-b border-[var(--mx-line)] px-4 py-3">
         <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="hidden min-w-0 truncate text-base font-semibold lg:block lg:max-w-[14rem]">{localName || name}</h2>
-            {localName ? <span className="hidden min-w-0 truncate text-xs mx-muted lg:inline">от файла: {name}</span> : null}
-            <span className="mx-badge">{areaDka != null ? `${areaDka} дка` : "Без площ"}</span>
-            <input className="min-w-0 flex-1 mx-input text-sm" placeholder="Име на нивата" value={localName} onChange={(e) => setLocalName(e.target.value)} onBlur={() => void saveLocalName()} onKeyDown={commitMeta} />
-            <span className="mx-badge mx-badge-accent">{crop || "Без култура"}</span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-sm font-semibold tracking-tight">{localName || name}</h2>
+            {localName ? <p className="truncate text-xs text-[var(--mx-muted)]">от файла: {name}</p> : null}
           </div>
+          <span className="mx-badge shrink-0">{areaDka != null ? `${areaDka} дка` : "Без площ"}</span>
           <button className="mx-btn mx-btn-quiet mx-btn-icon hidden lg:grid" type="button" aria-label="Затвори" title="Затвори" onClick={onClose}>
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        <button className="mx-btn mx-btn-primary w-full" type="button" onClick={() => openComposer("operation")}>
-          <Plus className="h-4 w-4" aria-hidden />
-          Въведи операция
-        </button>
+        <input className="mx-input text-sm" placeholder="Име на нивата" aria-label="Име на нивата" value={localName} onChange={(e) => setLocalName(e.target.value)} onBlur={() => void saveLocalName()} onKeyDown={commitMeta} />
+        <div className="flex items-center gap-2">
+          <span className="mx-badge mx-badge-accent min-w-0 truncate">{crop || "Без култура"}</span>
+          <button className="mx-btn mx-btn-primary ml-auto" type="button" onClick={() => openComposer("operation")}>
+            <Plus className="h-4 w-4" aria-hidden />
+            Въведи операция
+          </button>
+        </div>
       </header>
 
-      <nav role="tablist" aria-label="Раздели на нивата" className="flex shrink-0 gap-1 border-b border-[var(--mx-line)] px-2 py-1">
+      <nav role="tablist" aria-label="Раздели на нивата" className="grid shrink-0 grid-cols-2 border-b border-[var(--mx-line)] px-2">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -1098,7 +1101,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
             role="tab"
             aria-selected={tab === item.id}
             aria-controls={`inspector-panel-${item.id}`}
-            className={`mx-btn px-3 py-1 text-xs ${tab === item.id ? "mx-btn-primary" : ""}`}
+            className="mx-tab"
             onClick={() => setTab(item.id)}
           >
             {item.label}
@@ -1106,7 +1109,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
         ))}
       </nav>
 
-      <div id={`inspector-panel-${tab}`} role="tabpanel" aria-labelledby={`inspector-tab-${tab}`} className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
+      <div id={`inspector-panel-${tab}`} role="tabpanel" aria-labelledby={`inspector-tab-${tab}`} className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
         {error ? <p role="alert" className="mx-note mx-note-danger">{error}</p> : null}
         {done ? <p role="status" className="mx-note">{done}</p> : null}
         {harvestAfter ? (
@@ -1142,7 +1145,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
 
         {tab === "overview" ? (
           <>
-            <dl className="grid grid-cols-6 gap-1">
+            <dl className="grid grid-cols-2 gap-2">
               <Metric label="Площ" value={areaDka != null ? `${areaDka} дка` : "Няма"} />
               <Metric label="Култура" value={crop || "Няма"} hint={variety || undefined} />
               <Metric label="Сеитба" value={sowingDate ? bgDate(sowingDate) : "Няма"} />
