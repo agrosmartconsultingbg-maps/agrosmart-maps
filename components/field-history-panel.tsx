@@ -143,6 +143,7 @@ type Props = {
   siblings?: Sibling[];
   onClose: () => void;
   onSaved?: () => void;
+  onOpenHistory?: () => void;
 };
 
 
@@ -246,7 +247,7 @@ function EntryFooter({ who, onEdit, onDelete }: { who: string | null; onEdit?: (
   );
 }
 
-export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [], onClose, onSaved }: Props) {
+export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [], onClose, onSaved, onOpenHistory }: Props) {
   type StockItem = { id: string; name: string; kind: string; unit: string; quantity: number };
   const [stock, setStock] = useState<StockItem[]>([]);
   const [stockId, setStockId] = useState("");
@@ -1089,22 +1090,26 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
         </div>
         <input className="mx-input mt-3 h-9 min-h-0 py-1 text-sm" placeholder="Име на нивата" aria-label="Име на нивата" value={localName} onChange={(e) => setLocalName(e.target.value)} onBlur={() => void saveLocalName()} onKeyDown={commitMeta} />
         <div className="mt-2 flex items-center gap-2">
-          <nav role="tablist" aria-label="Раздели на нивата" className="flex min-w-0 items-center gap-1.5">
-            {TABS.map((item) => (
-              <button
-                key={item.id}
-                id={`inspector-tab-${item.id}`}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                aria-controls={`inspector-panel-${item.id}`}
-                className={tab === item.id ? "mx-tool mx-tool-primary" : "mx-tool"}
-                onClick={() => setTab(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
+          {onOpenHistory ? (
+            <button className="mx-tool" type="button" onClick={onOpenHistory}>История</button>
+          ) : (
+            <nav role="tablist" aria-label="Раздели на нивата" className="flex min-w-0 items-center gap-1.5">
+              {TABS.map((item) => (
+                <button
+                  key={item.id}
+                  id={`inspector-tab-${item.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  aria-controls={`inspector-panel-${item.id}`}
+                  className={tab === item.id ? "mx-tool mx-tool-primary" : "mx-tool"}
+                  onClick={() => setTab(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+          )}
           <button className="mx-tool mx-tool-primary ml-auto" type="button" onClick={() => openComposer("operation")}>
             <Plus className="h-3.5 w-3.5" aria-hidden />
             Операция
@@ -1146,7 +1151,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           </form>
         ) : null}
 
-        {tab === "overview" ? (
+        {(onOpenHistory || tab === "overview") ? (
           <>
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--mx-line)] bg-[var(--mx-line)]">
               <Metric label="Площ" value={areaDka != null ? `${areaDka} дка` : "Няма"} />
@@ -1227,7 +1232,7 @@ export function FieldHistoryPanel({ fieldId, name, areaDka, season, siblings = [
           </>
         ) : null}
 
-        {tab === "history" ? (
+        {!onOpenHistory && tab === "history" ? (
           <section aria-label="Хронология на операциите">
             <div className="mb-4 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Хронология · {timeline.length}</h3>

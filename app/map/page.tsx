@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, ClipboardList, Layers, LogOut, Package, Search, Sprout, X } from "lucide-react";
+import { BookOpen, ClipboardList, History, Layers, LogOut, Package, Search, Sprout, X } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { FieldMap } from "@/components/field-map";
 import { FieldHistoryPanel } from "@/components/field-history-panel";
@@ -21,6 +21,7 @@ import { useMapTheme } from "@/lib/map-theme";
 import { readCache, saveCache, online } from "@/lib/offline";
 import { warmHistories } from "@/lib/field-cache";
 import { FarmDiary, type ReportRow } from "@/components/farm-diary";
+import { HistoryPage } from "@/components/history-page";
 import type { FieldCollection } from "@/types/fields";
 
 type SelectedField = { id: string; name: string; areaDka: number | null };
@@ -90,6 +91,8 @@ export default function MapPage() {
   const [diary, setDiary] = useState<ReportRow[] | null>(null);
   const [warehouse, setWarehouse] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState("");
   const [plans, setPlans] = useState<PlanProgress[]>([]);
   const [planId, setPlanId] = useState("");
   const [diaryFile, setDiaryFile] = useState<"farm" | "year">("farm");
@@ -424,7 +427,7 @@ export default function MapPage() {
             title={`${selectedTitle} · ${selected.areaDka ?? "?"} дка`}
             onClear={closeSelection}
           >
-            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={siblings} onClose={closeSelection} onSaved={refreshAfterSave} />
+            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={siblings} onClose={closeSelection} onSaved={refreshAfterSave} onOpenHistory={() => { setHistoryQuery(selectedTitle || selected.name); setHistoryOpen(true); }} />
           </MobileSheet>
         ) : null}
       </div>
@@ -499,6 +502,10 @@ export default function MapPage() {
                       <Package className="h-4 w-4" aria-hidden />
                       Склад
                     </button>
+                    <button className="mx-btn" type="button" onClick={() => { setHistoryQuery(""); setHistoryOpen(true); setMenu(false); }}>
+                      <History className="h-4 w-4" aria-hidden />
+                      История
+                    </button>
                   </div>
                   <button className="mx-btn mx-btn-primary w-full" type="button" onClick={() => void openDiary()}>
                     <BookOpen className="h-4 w-4" aria-hidden />
@@ -524,6 +531,7 @@ export default function MapPage() {
 
       {warehouse && clientId ? <WarehousePanel clientId={clientId} onClose={() => setWarehouse(false)} /> : null}
       {plansOpen && clientId ? <PlanPanel clientId={clientId} season={year} blocks={siblings} plans={plans} onClose={() => setPlansOpen(false)} onSaved={() => void loadPlans()} /> : null}
+      {historyOpen && clientId ? <HistoryPage clientId={clientId} season={year} plans={plans} fields={fields?.geojson ?? null} initialQuery={historyQuery} onClose={() => setHistoryOpen(false)} /> : null}
       {diary ? <FarmDiary rows={diary} onClose={() => setDiary(null)} onDownload={() => diaryFile === "year" ? downloadYearReport(`godina-${year}.csv`, diary as Record<string, string | number | null>[]) : downloadReport("otchet.csv", diary as Record<string, string | number | null>[])} /> : null}
 
       <div className="hidden lg:absolute lg:inset-0 lg:flex lg:flex-col lg:gap-3 lg:p-3">
@@ -549,6 +557,10 @@ export default function MapPage() {
               <button className="mx-btn" type="button" onClick={() => setWarehouse(true)}>
                 <Package className="h-4 w-4" aria-hidden />
                 Склад
+              </button>
+              <button className="mx-btn" type="button" onClick={() => { setHistoryQuery(""); setHistoryOpen(true); }}>
+                <History className="h-4 w-4" aria-hidden />
+                История
               </button>
               <button className="mx-btn" type="button" onClick={() => void openDiary()}>
                 <BookOpen className="h-4 w-4" aria-hidden />
@@ -581,7 +593,7 @@ export default function MapPage() {
 
         <section className="mx-glass absolute bottom-0 right-0 top-0 z-[500] flex w-[25rem] min-h-0 flex-col overflow-hidden rounded-2xl p-3">
           {selected ? (
-            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={siblings} onClose={closeSelection} onSaved={refreshAfterSave} />
+            <FieldHistoryPanel fieldId={selected.id} name={selected.name} areaDka={selected.areaDka} season={year} siblings={siblings} onClose={closeSelection} onSaved={refreshAfterSave} onOpenHistory={() => { setHistoryQuery(selectedTitle || selected.name); setHistoryOpen(true); }} />
           ) : (
             <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--mx-line)] bg-[var(--mx-card)] text-[var(--mx-ink)]">
               <h2 className="shrink-0 border-b border-[var(--mx-line)] px-4 py-3 text-sm font-semibold tracking-tight">Записи за стопанството</h2>
