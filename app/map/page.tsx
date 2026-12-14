@@ -224,6 +224,16 @@ export default function MapPage() {
     setPlans(((data ?? []) as PlanProgress[]).map((plan) => ({ ...plan, blocks: Array.isArray(plan.blocks) ? plan.blocks : [] })));
   }
 
+  async function stopPlan() {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !planId) return;
+    if (!confirm("Да прекратя плана? Маха се от лентата и отива в историята с досегашното изпълнение.")) return;
+    const { error: saveError } = await supabase.rpc("stop_plan", { p_id: planId });
+    if (saveError) { setError(saveError.message); return; }
+    setPlanId("");
+    await loadPlans();
+  }
+
   async function dropPlanField(fieldId: string) {
     if (!planId) return;
     if (!confirm("Да махна тази нива от плана?")) return;
@@ -488,7 +498,7 @@ export default function MapPage() {
                     <button className="mx-btn mx-btn-danger px-3 text-xs" type="button" onClick={() => void deleteYear()} disabled={!year}>Изтрий година</button>
                   </div>
                   <div className="h-[24rem]">
-                    <FieldList data={listed} crop={crop} plan={planName} progress={planSteps} selectedId={selected?.id} onSelect={(field) => { setSelected(field); setSheetOpen(true); setMenu(false); }} onRemove={planId ? (id) => void dropPlanField(id) : undefined} />
+                    <FieldList data={listed} crop={crop} plan={planName} progress={planSteps} selectedId={selected?.id} onSelect={(field) => { setSelected(field); setSheetOpen(true); setMenu(false); }} onRemove={planId ? (id) => void dropPlanField(id) : undefined} onStop={planId ? () => void stopPlan() : undefined} />
                   </div>
                 </div>
               ) : (
@@ -587,7 +597,7 @@ export default function MapPage() {
           {fields && fields.blocks.length === 0 ? <p className="text-sm">Още няма качени ниви.</p> : null}
           <FieldFilters {...filterProps} />
           <div className="min-h-0 flex-1">
-            <FieldList data={listed} crop={crop} plan={planName} progress={planSteps} selectedId={selected?.id} onSelect={onMapSelect} onRemove={planId ? (id) => void dropPlanField(id) : undefined} />
+            <FieldList data={listed} crop={crop} plan={planName} progress={planSteps} selectedId={selected?.id} onSelect={onMapSelect} onRemove={planId ? (id) => void dropPlanField(id) : undefined} onStop={planId ? () => void stopPlan() : undefined} />
           </div>
         </aside>
 

@@ -2,9 +2,8 @@ type Hit = { id: string; name: string; areaDka: number | null };
 export type FieldPlanProgress = { done: number; remain: number; donePct: number; remainPct: number };
 
 export function fieldsTitle(crop?: string, plan?: string) {
-  if (crop && plan) return `Ниви: ${crop} · ${plan}`;
+  if (plan) return `План: ${plan}`;
   if (crop) return `Ниви: ${crop}`;
-  if (plan) return `Ниви: ${plan}`;
   return "Ниви";
 }
 
@@ -16,12 +15,15 @@ export function FieldSwatch({ color }: { color?: string | null }) {
   return <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-[var(--mx-line)]" style={{ background: color || "#c4a35a" }} />;
 }
 
-export function FieldList({ data, selectedId, crop, plan, progress, onSelect, onRemove }: { data: GeoJSON.FeatureCollection; selectedId?: string; crop?: string; plan?: string; progress?: Record<string, FieldPlanProgress>; onSelect: (field: Hit) => void; onRemove?: (id: string) => void }) {
+export function FieldList({ data, selectedId, crop, plan, progress, onSelect, onRemove, onStop }: { data: GeoJSON.FeatureCollection; selectedId?: string; crop?: string; plan?: string; progress?: Record<string, FieldPlanProgress>; onSelect: (field: Hit) => void; onRemove?: (id: string) => void; onStop?: () => void }) {
   const rows = [...data.features].sort((left, right) => shown(left).localeCompare(shown(right), "bg"));
   const title = fieldsTitle(crop, plan);
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--mx-line)] bg-[var(--mx-card)] text-[var(--mx-ink)]">
-      <h2 className="shrink-0 border-b border-[var(--mx-line)] px-4 py-3 text-sm font-semibold tracking-tight">{title} · {rows.length}</h2>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--mx-line)] px-4 py-3">
+        <h2 className="min-w-0 truncate text-sm font-semibold tracking-tight">{title} · {rows.length}</h2>
+        {onStop ? <button className="mx-tool mx-tool-danger shrink-0" type="button" onClick={onStop}>Прекрати плана</button> : null}
+      </div>
       {rows.length === 0 ? <p className="p-4 text-sm text-[var(--mx-muted)]">Няма ниви за този филтър.</p> : null}
       <ul className="min-h-0 flex-1 divide-y divide-[var(--mx-line)] overflow-auto">
         {rows.map((feature) => {

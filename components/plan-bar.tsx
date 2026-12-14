@@ -22,7 +22,7 @@ export function planTitle(plan: PlanProgress) {
 
 export function fieldProgress(block: { area_dka: number | string; done_dka: number | string }) {
   const planned = Math.round((Number(block.area_dka) || 0) * 100) / 100;
-  const done = Math.round(Math.min(planned, Math.max(0, Number(block.done_dka) || 0)) * 100) / 100;
+  const done = Math.round(Math.max(0, Number(block.done_dka) || 0) * 100) / 100;
   const remain = Math.round(Math.max(0, planned - done) * 100) / 100;
   const donePct = planned ? Math.round((done / planned) * 100) : 0;
   const remainPct = planned ? Math.max(0, 100 - donePct) : 0;
@@ -32,7 +32,7 @@ export function fieldProgress(block: { area_dka: number | string; done_dka: numb
 function planParts(plan: PlanProgress) {
   const planned = Math.round((Number(plan.planned_dka) || 0) * 100) / 100;
   const doneRaw = Number(plan.done_dka) || 0;
-  const done = Math.round(Math.min(planned, Math.max(0, doneRaw)) * 100) / 100;
+  const done = Math.round(Math.max(0, doneRaw) * 100) / 100;
   const remain = Math.round(Math.max(0, planned - done) * 100) / 100;
   const donePct = planned ? Math.round((done / planned) * 100) : 0;
   return { title: planTitle(plan), done, remain, donePct };

@@ -10,7 +10,7 @@ import { online, readCache, saveCache } from "@/lib/offline";
 const TABS = [
   { id: "plans", label: "История на плановете" },
   { id: "treatments", label: "История обработки" },
-  { id: "history", label: "История" },
+  { id: "history", label: "Всички записи" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -43,6 +43,7 @@ export function HistoryPage({
   const [tab, setTab] = useState<TabId>("treatments");
   const [query, setQuery] = useState(initialQuery);
   const [rows, setRows] = useState<ReportRow[]>([]);
+  const [stopped, setStopped] = useState<PlanProgress[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -65,6 +66,15 @@ export function HistoryPage({
     });
   }, [clientId, season]);
 
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !online()) return;
+    void supabase.rpc("list_stopped_plans", { p_client_id: clientId, p_season: season || null }).then(({ data, error: loadError }) => {
+      if (loadError || !data) return;
+      setStopped((data as PlanProgress[]).map((plan) => ({ ...plan, blocks: Array.isArray(plan.blocks) ? plan.blocks : [] })));
+    });
+  }, [clientId, season]);
+
   const cropByField = useMemo(() => {
     const map = new Map<string, string>();
     for (const feature of fields?.features ?? []) {
@@ -77,7 +87,7 @@ export function HistoryPage({
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => !needle || text.includes(needle);
 
-  const planRows = plans.filter((plan) => {
+  const planRows = [...stopped, ...plans].filter((plan) => {
     const blocks = plan.blocks ?? [];
     return matches(textOf([
       planTitle(plan),
@@ -142,13 +152,13 @@ export function HistoryPage({
             <ul className="space-y-3">
               {planRows.map((plan) => {
                 const planned = Math.round((Number(plan.planned_dka) || 0) * 100) / 100;
-                const done = Math.round(Math.min(planned, Math.max(0, Number(plan.done_dka) || 0)) * 100) / 100;
+                const done = Math.round(Math.max(0, Number(plan.done_dka) || 0) * 100) / 100;
                 const blocks = plan.blocks ?? [];
                 return (
                   <li key={plan.id} className="mx-card px-4 py-3 text-sm">
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="font-semibold">{planTitle(plan)}</h3>
-                      <span className="shrink-0 tabular-nums mx-muted">{done} / {planned} дка</span>
+                      <h3 className="font-semibold">{planTitle(plan)}{stopped.some((item) => item.id === plan.id) ? " · прекратен" : ""}</h3>
+                      <span className="shrink-0 tabular-nums mx-muted">{done} / {planned} дка · {planned ? Math.round((done / planned) * 100) : 0}%</span>
                     </div>
                     <p className="mt-1 text-xs mx-muted">{plan.operation_type}</p>
                     {blocks.length > 0 ? (

@@ -184,7 +184,7 @@ as $$
          p.operation_type,
          p.product,
          round(coalesce(sum(blocks.area), 0), 2) as planned_dka,
-         round(coalesce(sum(least(blocks.area, blocks.used)), 0), 2) as done_dka,
+         round(coalesce(sum(blocks.used), 0), 2) as done_dka,
          coalesce(
            jsonb_agg(
              jsonb_build_object(
@@ -192,7 +192,7 @@ as $$
                'name', blocks.name,
                'local_name', blocks.local_name,
                'area_dka', round(blocks.area, 2),
-               'done_dka', round(least(blocks.area, blocks.used), 2)
+               'done_dka', round(blocks.used, 2)
              )
              order by blocks.label
            ) filter (where blocks.field_id is not null),
@@ -223,6 +223,7 @@ as $$
   ) blocks on true
   where p.client_id = p_client_id
     and public.can_stock(p_client_id)
+    and coalesce(p.status, 'active') <> 'stopped'
     and (p_season is null or btrim(p_season) = '' or p.season = p_season)
   group by p.id, p.operation_type, p.product, p.created_at
   order by p.created_at desc;
